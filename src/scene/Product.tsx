@@ -131,8 +131,8 @@ export function Product({
       const s = stateRef.current;
       switch (event.type) {
         case "rotate":
-          s.velY += event.dx * 12;
-          s.velX += event.dy * 12;
+          s.velY += event.dx * 38;
+          s.velX += event.dy * 38;
           break;
         case "scale":
           s.targetScale = event.factor;
@@ -171,7 +171,7 @@ export function Product({
       group.rotation.x += s.velX * delta;
       easing.damp(group.rotation, "z", -s.twoHandRotZ, 0.15, delta);
 
-      const decay = Math.exp(-4.5 * delta);
+      const decay = Math.exp(-3.2 * delta);
       s.velX *= decay;
       s.velY *= decay;
     } else {
