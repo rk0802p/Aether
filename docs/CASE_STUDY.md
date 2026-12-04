@@ -1,0 +1,31 @@
+# Case Study: Aether — Hand-Tracked Spatial Interface
+
+## 1. The Problem
+Browser-based hand-tracking demos often feel jittery, laggy, and prone to false triggers: raw landmark coordinates shake at rest, single-threshold pinches flicker, and rotating a hand accidentally fires a swipe.
+
+## 2. Architecture: Hot Path vs Cold Path
+Aether splits per-frame work from React UI state:
+- **Hot path (30–60 Hz):** `requestVideoFrameCallback` → MediaPipe `HandLandmarker` → `OneEuroFilter` → pure `createGestureEngine()` → `inputBus` → mutable `handStore` → `useFrame` (R3F) + `HandOverlay` canvas. Zero React `setState` calls and zero per-frame allocations.
+- **Cold path (discrete events):** Room transitions, gesture label changes, tracking status, calibration, and adaptive quality tiers update Zustand (`useUiStore`).
+
+## 3. Making It Feel Physical
+- **One Euro Filter:** Adaptive low-pass filtering smooths stationary jitter while raising cutoff frequency during fast motion.
+- **Hysteresis & Min-Frames:** Every gesture uses separate enter/exit thresholds (`PINCH_ENTER = 0.22`, `PINCH_EXIT = 0.38`) and consecutive frame persistence (`MIN_FRAMES_ENTER = 3`, `MIN_FRAMES_EXIT = 2`).
+- **Active Region Mapping:** Remapping the central 70% of the camera frame to 100% of screen NDC eliminates "gorilla arm" reach.
+- **Feel Layer:** Smoothstep aim assist, velocity-clamped visual lookahead (`30 ms`), synthesized WebAudio cues, and 2-second windowed adaptive DPR/environment scaling.
+
+## 4. Reliability & Calibration
+- **2 Hz Luma/Contrast Scorer:** Samples a `32×24` offscreen canvas to warn about dark or washed-out lighting only after 2s of poor quality.
+- **Personal Calibration:** Median + MAD derivation adapts `PINCH_ENTER` and `PINCH_EXIT` per user in `localStorage`.
+- **Engage Clutch:** Disengaged by default until a still open palm is held for 800 ms; auto-disengages after 4s idle or on tab hide.
+
+## 5. Measured Numbers
+- **Initial JS bundle:** ~85 KB gzipped (`Scene`, `BenchmarkPage`, and `@mediapipe/tasks-vision` are lazy-loaded)
+- **Hero 3D asset:** `public/assets/product.glb` compressed from 7.83 MB → **485.15 KB** (Draco + WebP)
+- **Automated tests:** 45+ Vitest unit/fixture tests + Playwright E2E smoke test with fake camera
+- **Lighthouse (mobile throttled landing):** Accessibility **100**, Best Practices **96**
+- **Fixture benchmark:** View live confusion matrix and engine ms/frame at `#bench`
+
+## 6. What We Would Do Next
+- Move `HandLandmarker` inference into a dedicated Web Worker with `OffscreenCanvas` / `ImageBitmap` transfer if browser WASM loader constraints allow.
+- Add push-palm-forward depth select using hand-size growth rate.

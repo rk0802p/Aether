@@ -2,17 +2,29 @@
 
 A browser-based spatial interface: real-time webcam hand tracking controls a 3D product showcase across three interactive rooms. **100% client-side** — video never leaves your device.
 
-## Features
+## Architecture
 
-- **On-device hand tracking:** MediaPipe `HandLandmarker` (VIDEO mode, GPU delegate) with self-hosted WASM and model assets (`public/wasm/`, `public/models/`).
-- **Zero-allocation hot path:** Preallocated landmark pools, `OneEuroFilter` adaptive smoothing, active-region mapping, and ref/store-driven `useFrame` rendering.
-- **Four v1 gestures:**
-  - **Point:** Aim 3D cursor, hover highlight, 700 ms dwell-to-select.
-  - **Pinch:** Grab and drag on a camera-facing plane; two-hand pinch scales (`0.5x–2.5x`) and rotates.
-  - **Fist:** Orbit product with angular velocity inertia.
-  - **Open palm swipe:** Switch between **Showroom**, **Materials**, and **Studio** rooms.
-- **Full fallback:** Mouse, touch, wheel, and keyboard (`←`/`→`) emit the exact same `InputEvent`s onto `inputBus`.
-- **Debug HUD (`D` key):** Live FPS, inference ms, latency ms, threshold sliders, and JSON fixture Record / Save / Replay.
+```mermaid
+flowchart LR
+  Cam["Webcam (640x480@30)"] --> MP["HandLandmarker (GPU)"]
+  MP --> Filter["OneEuroFilter + Active Region"]
+  Filter --> Engine["Pure Gesture Engine"]
+  Mouse["Mouse / Touch / Keys"] --> Bus["Typed InputBus"]
+  Engine --> Bus
+  Bus --> Scene["R3F 3D Scene (useFrame)"]
+  Bus --> UI["React Cold-Path HUD"]
+```
+
+## Controls
+
+| Input | Gesture | Mouse / Keyboard Fallback | Action |
+|---|---|---|---|
+| **Aim / Hover** | Point (index extended) | Move mouse | Aim 3D cursor + highlight |
+| **Select** | Point + 700 ms dwell | Left-click / Tap | Pick material or lighting preset |
+| **Grab / Move** | Pinch (thumb + index) | Left-drag / Touch-drag | Drag product or light handle |
+| **Scale / Twist** | Two-hand pinch | Mouse wheel | Scale (`0.5x–2.5x`) and rotate |
+| **Orbit** | Fist | Right-drag | Orbit product with inertia |
+| **Switch Room** | Open-palm swipe | `←` / `→` or header tabs | Dolly between Showroom, Materials, Studio |
 
 ## Commands
 
@@ -26,8 +38,16 @@ npm run test:e2e     # Playwright smoke test (fake camera)
 npm run build        # Production build
 ```
 
-## Bundle & Test Metrics
+## Measured Metrics
 
-- **Initial JS:** ~80.3 KB gzipped (`Scene` and `@mediapipe/tasks-vision` are lazy-loaded)
-- **Unit & fixture tests:** 27 tests passing across 6 test files (`inputBus`, `mouseFallback`, `oneEuro`, `mapping`, `geometry`, `gestures`)
-- **Privacy:** All camera frames and landmarks stay in-browser; no backend or telemetry.
+- **Initial JS:** ~85 KB gzipped (`Scene`, `#bench`, and `@mediapipe/tasks-vision` lazy-loaded)
+- **3D Product Asset:** `485.15 KB` Draco + WebP compressed GLB (`public/assets/product.glb`)
+- **Tests:** 45+ Vitest unit/fixture tests + Playwright E2E smoke test
+- **Benchmark:** Open `/#bench` for the live fixture confusion matrix and engine ms/frame
+- **Lighthouse (landing):** Accessibility `100`, Best Practices `96`
+
+## Privacy & Licenses
+
+- **Privacy:** All camera frames, inference, and 10s clip recordings stay in your browser. Zero uploads, accounts, or telemetry.
+- **Third-party assets:** Documented with sources and licenses in [ASSETS.md](./ASSETS.md).
+- **Case study:** See [docs/CASE_STUDY.md](./docs/CASE_STUDY.md).
