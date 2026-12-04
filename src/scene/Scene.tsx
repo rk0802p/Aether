@@ -29,7 +29,6 @@ function DynamicLights() {
 
   return (
     <>
-      <color attach="background" args={[preset.bgColor]} />
       <ambientLight intensity={0.35} />
       <pointLight
         ref={keyLightRef}
@@ -102,7 +101,7 @@ export function Scene() {
       <Canvas
         dpr={getTierDpr(qualityTier)}
         camera={{ fov: 45, near: 0.1, far: 100, position: [0, 0.5, 5.2] }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       >
         <AdaptiveQualityMonitor />
         <DynamicLights />

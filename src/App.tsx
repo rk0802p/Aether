@@ -21,8 +21,10 @@ import { createHandLandmarker } from "./tracking/handLandmarker";
 import { createQualitySampler } from "./tracking/quality";
 import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "./tracking/types";
+import { Backdrop } from "./ui/Backdrop";
 import { CalibrationModal } from "./ui/CalibrationModal";
 import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
+import { Frame } from "./ui/Frame";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { Onboarding } from "./ui/Onboarding";
@@ -515,18 +517,22 @@ export function App() {
   return (
     <div
       ref={stageRef}
-      className="relative h-screen w-screen overflow-hidden bg-neutral-950 text-neutral-100 select-none"
+      className="relative h-screen w-screen overflow-hidden text-[var(--color-paper)] select-none"
       aria-label="Aether spatial showcase"
     >
+      <Backdrop />
+
       <Suspense
         fallback={
-          <div className="fixed inset-0 z-0 flex items-center justify-center bg-neutral-950 text-xs tracking-wider text-neutral-500 uppercase">
+          <div className="fixed inset-0 z-0 flex items-center justify-center text-xs tracking-wider text-[var(--color-paper-dim)] uppercase">
             Loading 3D Showcase...
           </div>
         }
       >
         <Scene />
       </Suspense>
+
+      <Frame />
 
       <video
         ref={videoRef}

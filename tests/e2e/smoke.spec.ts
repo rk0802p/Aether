@@ -8,7 +8,7 @@ test.describe("Aether smoke test", () => {
     await page.goto("/");
 
     // Header & 3D canvas render
-    await expect(page.getByText("Aether", { exact: true })).toBeVisible();
+    await expect(page.getByRole("banner").getByText("Aether", { exact: true })).toBeVisible();
     await expect(page.getByRole("img", { name: /Interactive 3D product showcase/i })).toBeVisible();
 
     // Onboarding renders and can be skipped
@@ -37,7 +37,7 @@ test.describe("Aether smoke test", () => {
     await page.getByRole("button", { name: "Enable camera hand tracking" }).click();
     const stopBtn = page.getByRole("button", { name: "Stop camera" });
     await expect(stopBtn).toBeVisible({ timeout: 30_000 });
-    await stopBtn.click({ timeout: 15_000 });
+    await stopBtn.click();
     await expect(
       page.getByRole("button", { name: "Enable camera hand tracking" }),
     ).toBeVisible();

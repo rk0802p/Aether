@@ -1,1 +1,81 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --font-badge: "Silkscreen", ui-monospace, monospace;
+
+  --color-ink: #0E1020;
+  --color-paper: #F6EFE6;
+  --color-paper-dim: rgba(246, 239, 230, 0.62);
+  --color-glass: rgba(14, 16, 32, 0.42);
+  --color-glass-dark: rgba(14, 16, 32, 0.58);
+  --color-hairline: rgba(246, 239, 230, 0.16);
+  --color-accent: #F4C99E;
+  --color-sky: #6F96F0;
+  --color-rose: #E78DA5;
+
+  --color-gesture-point: #6F96F0;
+  --color-gesture-pinch: #F4C99E;
+  --color-gesture-fist: #B79BD0;
+  --color-gesture-open: #7FB59A;
+  --color-gesture-idle: #A19D98;
+
+  --color-quality-good: #7FB59A;
+  --color-quality-fair: #E8B86A;
+  --color-quality-poor: #E78DA5;
+
+  --radius-panel: 14px;
+  --ease-aether: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: #0E1020;
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: rgba(244, 201, 158, 0.3);
+  color: var(--color-paper);
+}
+
+@keyframes aether-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -2%, 0) scale(1.04);
+  }
+}
+
+@keyframes aether-flow {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-60px);
+  }
+}
+
+.aether-drift {
+  animation: aether-drift 75s ease-in-out infinite;
+}
+
+.aether-flow {
+  animation: aether-flow 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aether-drift,
+  .aether-flow {
+    animation: none;
+  }
+}
