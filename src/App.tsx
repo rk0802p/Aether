@@ -13,6 +13,7 @@ import {
   startClipRecording,
   type ClipRecorderHandle,
 } from "./recorder/clipRecorder";
+import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./scene/presets";
 import { handStore, type GestureLabel } from "./store/handStore";
 import { useUiStore } from "./store/uiStore";
 import { startCamera, type CameraSession } from "./tracking/camera";
@@ -34,6 +35,7 @@ import { LightReadout } from "./ui/LightReadout";
 import { MaterialReadout } from "./ui/MaterialReadout";
 import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
+import { PresetBar } from "./ui/PresetBar";
 import { RoomIndicator } from "./ui/RoomIndicator";
 import { RoomTabs } from "./ui/RoomTabs";
 import { SettingsDrawer } from "./ui/SettingsDrawer";
@@ -427,6 +429,18 @@ export function App() {
           handStore.lightPos[1] = 4;
           handStore.lightPos[2] = 4;
           break;
+        case "preset-select":
+          if (ui.roomIndex === 1 && event.index < MATERIAL_PRESETS.length) {
+            ui.setMaterialIndex(event.index);
+            playSfx("select", ui.soundEnabled);
+          } else if (
+            ui.roomIndex === 2 &&
+            event.index < LIGHTING_PRESETS.length
+          ) {
+            ui.setLightingIndex(event.index);
+            playSfx("select", ui.soundEnabled);
+          }
+          break;
         case "room-change":
           ui.stepRoom(event.direction);
           playSfx(
@@ -556,6 +570,7 @@ export function App() {
       />
 
       <RoomTabs />
+      <PresetBar />
       <RoomIndicator />
 
       {!welcomeOpen && (

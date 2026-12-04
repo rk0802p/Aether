@@ -208,6 +208,13 @@ export function attachMouseFallback(
       (e.key === "r" || e.key === "R")
     ) {
       bus.emit({ type: "reset-view" });
+    } else if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4")
+    ) {
+      bus.emit({ type: "preset-select", index: Number(e.key) - 1 });
     }
   };
 
