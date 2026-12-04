@@ -1,8 +1,19 @@
-import { useEffect, useRef } from "react";
+import type { HandLandmarker } from "@mediapipe/tasks-vision";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OneEuroFilter } from "./filters/oneEuro";
+import { GESTURE_CONFIG } from "./gestures/config";
 import { inputBus, type InputEvent } from "./input/inputBus";
+import { mapCameraPointToNdc } from "./input/mapping";
 import { attachMouseFallback } from "./input/mouseFallback";
+import { log } from "./lib/log";
 import { handStore } from "./store/handStore";
 import { ROOM_COUNT, useUiStore } from "./store/uiStore";
+import { startCamera, type CameraSession } from "./tracking/camera";
+import { createHandLandmarker } from "./tracking/handLandmarker";
+import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
+import type { HandFrame, TrackedHand } from "./tracking/types";
+import { HandOverlay } from "./ui/HandOverlay";
+import { PermissionGate } from "./ui/PermissionGate";
 
 const ROOM_NAMES = ["Showroom", "Materials", "Studio"] as const;
 
@@ -27,11 +38,114 @@ function formatEvent(event: InputEvent): string {
 
 export function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const dotRef = useRef<HTMLDivElement | null>(null);
   const eventTextRef = useRef<HTMLParagraphElement | null>(null);
+  const handsRef = useRef<TrackedHand[]>([]);
 
+  const sessionRef = useRef<{
+    camera: CameraSession | null;
+    landmarker: HandLandmarker | null;
+    loop: TrackingLoopHandle | null;
+    cancelled: boolean;
+  }>({ camera: null, landmarker: null, loop: null, cancelled: false });
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const roomIndex = useUiStore((state) => state.roomIndex);
   const trackingStatus = useUiStore((state) => state.trackingStatus);
+
+  const stopTracking = useCallback((nextStatus: "idle" | "lost" = "idle") => {
+    const s = sessionRef.current;
+    s.cancelled = true;
+    s.loop?.stop();
+    s.loop = null;
+    s.camera?.stop();
+    s.camera = null;
+    s.landmarker?.close();
+    s.landmarker = null;
+    handsRef.current = [];
+    useUiStore.getState().setTrackingStatus(nextStatus);
+  }, []);
+
+  const handleStartCamera = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    stopTracking("idle");
+    sessionRef.current.cancelled = false;
+    setErrorMessage(null);
+    useUiStore.getState().setTrackingStatus("requesting");
+
+    const filterX = new OneEuroFilter();
+    const filterY = new OneEuroFilter();
+    const ndcScratch: [number, number] = [0, 0];
+    let hadHand = false;
+
+    const onFrame = (frame: HandFrame): void => {
+      handsRef.current = frame.hands;
+      const primary = frame.hands[0];
+
+      if (!primary) {
+        if (hadHand) {
+          hadHand = false;
+          filterX.reset();
+          filterY.reset();
+          inputBus.emit({ type: "tracking", status: "lost" });
+        }
+        return;
+      }
+
+      if (!hadHand) {
+        hadHand = true;
+        inputBus.emit({ type: "tracking", status: "found" });
+      }
+
+      const indexTip = primary.landmarks[8];
+      if (!indexTip) return;
+
+      const fx = filterX.filter(indexTip.x, frame.timestampMs);
+      const fy = filterY.filter(indexTip.y, frame.timestampMs);
+      mapCameraPointToNdc(fx, fy, GESTURE_CONFIG.ACTIVE_REGION, ndcScratch);
+      inputBus.emit({ type: "hover", ndc: ndcScratch });
+    };
+
+    void (async () => {
+      try {
+        const [camResult, landmarker] = await Promise.all([
+          startCamera(video, () => {
+            setErrorMessage("Camera disconnected. Using mouse/touch fallback.");
+            stopTracking("lost");
+          }),
+          createHandLandmarker(),
+        ]);
+
+        if (sessionRef.current.cancelled) {
+          if (camResult.ok) camResult.session.stop();
+          landmarker.close();
+          return;
+        }
+
+        if (!camResult.ok) {
+          landmarker.close();
+          setErrorMessage(camResult.reason);
+          useUiStore.getState().setTrackingStatus(camResult.status);
+          return;
+        }
+
+        sessionRef.current.camera = camResult.session;
+        sessionRef.current.landmarker = landmarker;
+        sessionRef.current.loop = startTrackingLoop(video, landmarker, onFrame);
+        useUiStore.getState().setTrackingStatus("ready");
+      } catch (error) {
+        log.error("Failed to initialize hand tracking", error);
+        if (!sessionRef.current.cancelled) {
+          setErrorMessage("Failed to initialize hand tracking model.");
+          stopTracking("idle");
+          useUiStore.getState().setTrackingStatus("unavailable");
+        }
+      }
+    })();
+  }, [stopTracking]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -84,18 +198,29 @@ export function App() {
     return () => {
       detachFallback();
       unsubscribeBus();
+      stopTracking("idle");
     };
-  }, []);
+  }, [stopTracking]);
 
   return (
     <div
       ref={stageRef}
       className="relative h-screen w-screen overflow-hidden bg-neutral-950 text-neutral-100 select-none"
-      aria-label="Aether spatial input test harness"
+      aria-label="Aether spatial input stage"
     >
-      <div className="pointer-events-none absolute top-6 left-6 space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
+      <video
+        ref={videoRef}
+        className="pointer-events-none fixed bottom-6 left-6 z-10 h-28 w-36 -scale-x-100 rounded-lg border border-neutral-800 object-cover opacity-70"
+        style={{ display: trackingStatus === "ready" ? "block" : "none" }}
+        muted
+        playsInline
+      />
+
+      <HandOverlay active={trackingStatus === "ready"} handsRef={handsRef} />
+
+      <div className="pointer-events-none fixed top-6 left-6 z-20 space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-3 text-xs tracking-wider text-neutral-400 uppercase">
-          <span>Aether Input Harness</span>
+          <span>Aether</span>
           <span className="text-neutral-600">|</span>
           <span>
             Room {roomIndex + 1}/{ROOM_COUNT}: {ROOM_NAMES[roomIndex]}
@@ -103,17 +228,23 @@ export function App() {
           <span className="text-neutral-600">|</span>
           <span>Tracking: {trackingStatus}</span>
         </div>
-        <p
-          ref={eventTextRef}
-          className="font-mono text-sm text-cyan-300"
-        >
-          Move, click, left-drag, right-drag, wheel, or press ArrowLeft/ArrowRight
+        <p ref={eventTextRef} className="font-mono text-sm text-cyan-300">
+          Move, click, drag, wheel, ArrowLeft/ArrowRight, or enable camera
         </p>
       </div>
 
+      <PermissionGate
+        status={trackingStatus}
+        errorMessage={errorMessage}
+        onStartCamera={handleStartCamera}
+        onStopCamera={() => {
+          stopTracking("idle");
+        }}
+      />
+
       <div
         ref={dotRef}
-        className="pointer-events-none absolute top-1/2 left-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.8)] transition-transform duration-75"
+        className="pointer-events-none absolute top-1/2 left-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.8)] transition-transform duration-75"
       />
     </div>
   );
