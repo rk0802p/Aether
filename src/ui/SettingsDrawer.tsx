@@ -23,12 +23,14 @@ export function SettingsDrawer({
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const showOverlay = useUiStore((state) => state.showOverlay);
+  const soundEnabled = useUiStore((state) => state.soundEnabled);
   const reducedMotionOverride = useUiStore(
     (state) => state.reducedMotionOverride,
   );
 
   const setClutchEnabled = useUiStore((state) => state.setClutchEnabled);
   const setShowOverlay = useUiStore((state) => state.setShowOverlay);
+  const setSoundEnabled = useUiStore((state) => state.setSoundEnabled);
   const setReducedMotionOverride = useUiStore(
     (state) => state.setReducedMotionOverride,
   );
@@ -85,6 +87,18 @@ export function SettingsDrawer({
               checked={showOverlay}
               onChange={(e) => {
                 setShowOverlay(e.target.checked);
+              }}
+              className="accent-cyan-400"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2">
+            <span className="text-neutral-300">Sound effects</span>
+            <input
+              type="checkbox"
+              checked={soundEnabled}
+              onChange={(e) => {
+                setSoundEnabled(e.target.checked);
               }}
               className="accent-cyan-400"
             />

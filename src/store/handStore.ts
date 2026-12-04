@@ -10,6 +10,7 @@ export type HandFrameData = {
 
 export type HandStore = {
   cursorNdc: [number, number];
+  cursorVelNdc: [number, number];
   isPinching: boolean;
   isGrabbing: boolean;
   isHovering: boolean;
@@ -31,6 +32,7 @@ export type HandStore = {
  */
 export const handStore: HandStore = {
   cursorNdc: [0, 0],
+  cursorVelNdc: [0, 0],
   isPinching: false,
   isGrabbing: false,
   isHovering: false,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GestureConfig } from "../gestures/config";
 import { handStore } from "../store/handStore";
+import { useUiStore } from "../store/uiStore";
 
 export type RecordedHand = {
   handedness: "Left" | "Right";
@@ -64,6 +65,12 @@ export function DebugPanel({
   const [, setSliderTick] = useState(0);
   const metricsRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const aimAssistEnabled = useUiStore((state) => state.aimAssistEnabled);
+  const lookaheadMs = useUiStore((state) => state.lookaheadMs);
+  const qualityTier = useUiStore((state) => state.qualityTier);
+  const setAimAssistEnabled = useUiStore((state) => state.setAimAssistEnabled);
+  const setLookaheadMs = useUiStore((state) => state.setLookaheadMs);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -174,6 +181,41 @@ export function DebugPanel({
             />
           </label>
         ))}
+      </div>
+
+      <div className="space-y-1.5 border-t border-neutral-800 pt-2">
+        <div className="flex items-center justify-between text-[11px] text-neutral-400">
+          <span>Quality Tier</span>
+          <span className="font-mono uppercase text-emerald-300">{qualityTier}</span>
+        </div>
+        <label className="flex items-center justify-between text-[11px] text-neutral-400">
+          <span>Aim Assist (A/B)</span>
+          <input
+            type="checkbox"
+            checked={aimAssistEnabled}
+            onChange={(e) => {
+              setAimAssistEnabled(e.target.checked);
+            }}
+            className="accent-cyan-400"
+          />
+        </label>
+        <label className="block space-y-0.5">
+          <div className="flex justify-between text-[11px] text-neutral-400">
+            <span>Lookahead (ms)</span>
+            <span className="font-mono text-neutral-200">{lookaheadMs}</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={80}
+            step={5}
+            value={lookaheadMs}
+            onChange={(e) => {
+              setLookaheadMs(Number(e.target.value));
+            }}
+            className="w-full accent-cyan-400"
+          />
+        </label>
       </div>
 
       <div className="flex flex-wrap gap-2 pt-1">

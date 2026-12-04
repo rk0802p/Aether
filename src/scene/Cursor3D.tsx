@@ -2,9 +2,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { easing } from "maath";
 import { useRef } from "react";
 import * as THREE from "three";
+import { computeLookahead } from "../input/lookahead";
 import { handStore } from "../store/handStore";
+import { useUiStore } from "../store/uiStore";
 
 const CURSOR_DEPTH = 3.2;
+const lookaheadScratch: [number, number] = [0, 0];
 const ndcScratch = new THREE.Vector3();
 const dirScratch = new THREE.Vector3();
 const targetWorld = new THREE.Vector3();
@@ -26,7 +29,18 @@ export function Cursor3D() {
     const group = groupRef.current;
     if (!group) return;
 
-    ndcScratch.set(handStore.cursorNdc[0], handStore.cursorNdc[1], 0.5);
+    const lookaheadMs = useUiStore.getState().lookaheadMs;
+    computeLookahead(
+      handStore.cursorNdc[0],
+      handStore.cursorNdc[1],
+      handStore.cursorVelNdc[0],
+      handStore.cursorVelNdc[1],
+      lookaheadMs,
+      lookaheadMs > 0,
+      lookaheadScratch,
+    );
+
+    ndcScratch.set(lookaheadScratch[0], lookaheadScratch[1], 0.5);
     ndcScratch.unproject(camera);
     dirScratch.copy(ndcScratch).sub(camera.position).normalize();
     targetWorld.copy(camera.position).addScaledVector(dirScratch, CURSOR_DEPTH);

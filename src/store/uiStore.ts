@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { QualityTier } from "../lib/adaptiveQuality";
 import type { QualityLevel } from "../tracking/quality";
 import type { GestureLabel } from "./handStore";
 
@@ -24,6 +25,11 @@ export type UiState = {
   clutchEnabled: boolean;
   showOverlay: boolean;
   reducedMotionOverride: ReducedMotionOverride;
+  soundEnabled: boolean;
+  aimAssistEnabled: boolean;
+  lookaheadMs: number;
+  qualityTier: QualityTier;
+  showHandGhost: boolean;
   qualityLevel: QualityLevel;
   qualityHint: string | null;
   setRoomIndex: (index: number) => void;
@@ -36,6 +42,11 @@ export type UiState = {
   setClutchEnabled: (enabled: boolean) => void;
   setShowOverlay: (show: boolean) => void;
   setReducedMotionOverride: (mode: ReducedMotionOverride) => void;
+  setSoundEnabled: (enabled: boolean) => void;
+  setAimAssistEnabled: (enabled: boolean) => void;
+  setLookaheadMs: (ms: number) => void;
+  setQualityTier: (tier: QualityTier) => void;
+  setShowHandGhost: (show: boolean) => void;
   setQuality: (level: QualityLevel, hint: string | null) => void;
 };
 
@@ -56,6 +67,11 @@ export const useUiStore = create<UiState>((set) => ({
   clutchEnabled: true,
   showOverlay: true,
   reducedMotionOverride: "auto",
+  soundEnabled: true,
+  aimAssistEnabled: true,
+  lookaheadMs: 30,
+  qualityTier: "high",
+  showHandGhost: true,
   qualityLevel: "good",
   qualityHint: null,
   setRoomIndex: (index) => {
@@ -87,6 +103,21 @@ export const useUiStore = create<UiState>((set) => ({
   },
   setReducedMotionOverride: (reducedMotionOverride) => {
     set({ reducedMotionOverride });
+  },
+  setSoundEnabled: (soundEnabled) => {
+    set({ soundEnabled });
+  },
+  setAimAssistEnabled: (aimAssistEnabled) => {
+    set({ aimAssistEnabled });
+  },
+  setLookaheadMs: (lookaheadMs) => {
+    set({ lookaheadMs });
+  },
+  setQualityTier: (qualityTier) => {
+    set({ qualityTier });
+  },
+  setShowHandGhost: (showHandGhost) => {
+    set({ showHandGhost });
   },
   setQuality: (qualityLevel, qualityHint) => {
     set({ qualityLevel, qualityHint });

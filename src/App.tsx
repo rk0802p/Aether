@@ -1,5 +1,6 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { playSfx } from "./audio/sfx";
 import { loadCalibration } from "./calibration";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
@@ -146,6 +147,12 @@ export function App() {
     if (state.clutchEngaged !== lastClutchEngagedRef.current) {
       lastClutchEngagedRef.current = state.clutchEngaged;
       useUiStore.getState().setClutchEngaged(state.clutchEngaged);
+      if (useUiStore.getState().clutchEnabled) {
+        playSfx(
+          state.clutchEngaged ? "engage" : "disengage",
+          useUiStore.getState().soundEnabled,
+        );
+      }
     }
 
     if (state.primaryGesture !== lastGestureRef.current) {
@@ -343,26 +350,45 @@ export function App() {
     const stage = stageRef.current;
     if (!stage) return;
 
+    let lastCursorMs = performance.now();
+    const updateCursor = (ndc: [number, number]): void => {
+      const now = performance.now();
+      const dtSec = Math.max((now - lastCursorMs) / 1000, 0.008);
+      lastCursorMs = now;
+      handStore.cursorVelNdc[0] = (ndc[0] - handStore.cursorNdc[0]) / dtSec;
+      handStore.cursorVelNdc[1] = (ndc[1] - handStore.cursorNdc[1]) / dtSec;
+      handStore.cursorNdc[0] = ndc[0];
+      handStore.cursorNdc[1] = ndc[1];
+    };
+
     const unsubscribeBus = inputBus.subscribe((event) => {
+      const ui = useUiStore.getState();
       switch (event.type) {
         case "hover":
-        case "select":
         case "grab-move":
-          handStore.cursorNdc[0] = event.ndc[0];
-          handStore.cursorNdc[1] = event.ndc[1];
+          updateCursor(event.ndc);
+          break;
+        case "select":
+          updateCursor(event.ndc);
+          playSfx("select", ui.soundEnabled);
           break;
         case "grab-start":
           handStore.isGrabbing = true;
-          handStore.cursorNdc[0] = event.ndc[0];
-          handStore.cursorNdc[1] = event.ndc[1];
+          updateCursor(event.ndc);
+          playSfx("grab", ui.soundEnabled);
           break;
         case "grab-end":
           handStore.isGrabbing = false;
-          handStore.cursorNdc[0] = event.ndc[0];
-          handStore.cursorNdc[1] = event.ndc[1];
+          updateCursor(event.ndc);
+          playSfx("release", ui.soundEnabled);
           break;
         case "room-change":
-          useUiStore.getState().stepRoom(event.direction);
+          ui.stepRoom(event.direction);
+          playSfx(
+            "whoosh",
+            ui.soundEnabled,
+            ui.reducedMotionOverride === "on",
+          );
           break;
         case "tracking":
           setHandDetected(event.status === "found");

@@ -2,6 +2,7 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type * as THREE from "three";
+import { evaluateQualityTier, getTierDpr } from "../lib/adaptiveQuality";
 import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
 import { CameraRig, ROOM_SPACING } from "./CameraRig";
@@ -46,11 +47,51 @@ function DynamicLights() {
   );
 }
 
+function AdaptiveQualityMonitor() {
+  const accMsRef = useRef(0);
+  const frameCountRef = useRef(0);
+  const windowStartRef = useRef(0);
+  const lastChangeRef = useRef(0);
+
+  useFrame((_, delta) => {
+    const now = performance.now();
+    if (windowStartRef.current === 0) {
+      windowStartRef.current = now;
+      lastChangeRef.current = now;
+    }
+    accMsRef.current += delta * 1000;
+    frameCountRef.current += 1;
+
+    if (now - windowStartRef.current >= 2000 && frameCountRef.current > 0) {
+      const avgMs = accMsRef.current / frameCountRef.current;
+      const current = useUiStore.getState().qualityTier;
+      const decision = evaluateQualityTier(
+        current,
+        avgMs,
+        now,
+        lastChangeRef.current,
+      );
+      if (decision.changed) {
+        lastChangeRef.current = now;
+        useUiStore.getState().setQualityTier(decision.tier);
+      }
+      accMsRef.current = 0;
+      frameCountRef.current = 0;
+      windowStartRef.current = now;
+    }
+  });
+
+  return null;
+}
+
 /**
  * Main React Three Fiber scene: procedural studio environment, dynamic lighting,
- * three-room showcase, eased CameraRig, and 3D spatial cursor.
+ * three-room showcase, eased CameraRig, adaptive quality, and 3D spatial cursor.
  */
 export function Scene() {
+  const qualityTier = useUiStore((state) => state.qualityTier);
+  const envRes = qualityTier === "low" ? 64 : 128;
+
   return (
     <div
       className="fixed inset-0 z-0 h-full w-full"
@@ -58,12 +99,13 @@ export function Scene() {
       aria-label="Interactive 3D product showcase across Showroom, Materials, and Studio rooms"
     >
       <Canvas
-        dpr={[1, 2]}
+        dpr={getTierDpr(qualityTier)}
         camera={{ fov: 45, near: 0.1, far: 100, position: [0, 0.5, 5.2] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
       >
+        <AdaptiveQualityMonitor />
         <DynamicLights />
-        <Environment resolution={128}>
+        <Environment resolution={envRes}>
           <Lightformer
             form="rect"
             intensity={2.2}

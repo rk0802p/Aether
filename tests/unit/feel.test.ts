@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { createSfxRateLimiter } from "../../src/audio/sfx";
+import { applyAimAssist } from "../../src/input/aimAssist";
+import { computeLookahead } from "../../src/input/lookahead";
+import { evaluateQualityTier } from "../../src/lib/adaptiveQuality";
+
+describe("Feel layer", () => {
+  it("applies monotonic aim-assist pull and sticky exit hysteresis", () => {
+    const targets = [{ id: "swatch-1", xPx: 500, yPx: 300, radiusPx: 40 }];
+
+    // Inside attraction radius (80px): pulls toward 500
+    const near = applyAimAssist(460, 300, targets, null, true);
+    expect(near.hoveredId).toBe("swatch-1");
+    expect(near.xPx).toBeGreaterThan(460);
+    expect(near.xPx).toBeLessThan(500);
+
+    // Sticky hover: at 95px (> 80px, < 80 * 1.3 = 104px), stays hovered if previously hovered
+    const sticky = applyAimAssist(405, 300, targets, "swatch-1", true);
+    expect(sticky.hoveredId).toBe("swatch-1");
+
+    // Not previously hovered at 95px -> not hovered
+    const fresh = applyAimAssist(405, 300, targets, null, true);
+    expect(fresh.hoveredId).toBeNull();
+  });
+
+  it("computes clamped lookahead and returns unchanged at zero velocity", () => {
+    expect(computeLookahead(0.2, -0.3, 0, 0, 30, true)).toEqual([0.2, -0.3]);
+
+    // Huge velocity is clamped to MAX_LOOKAHEAD_OFFSET_NDC (0.08)
+    const predicted = computeLookahead(0, 0, 50, -50, 30, true);
+    expect(predicted[0]).toBeCloseTo(0.08);
+    expect(predicted[1]).toBeCloseTo(-0.08);
+  });
+
+  it("rate-limits rapid identical SFX calls", () => {
+    const limiter = createSfxRateLimiter();
+    expect(limiter.canPlay("hover", 0)).toBe(true);
+    expect(limiter.canPlay("hover", 40)).toBe(false);
+    expect(limiter.canPlay("hover", 150)).toBe(true);
+  });
+
+  it("steps quality tier down on slow frames and up on fast frames with cooldown", () => {
+    const down = evaluateQualityTier("high", 25, 5000, 0);
+    expect(down).toEqual({ tier: "medium", changed: true });
+
+    // Inside cooldown -> no change
+    const cooldown = evaluateQualityTier("medium", 25, 6000, 5000);
+    expect(cooldown).toEqual({ tier: "medium", changed: false });
+
+    // Fast frames after cooldown -> step up
+    const up = evaluateQualityTier("medium", 8, 9000, 5000);
+    expect(up).toEqual({ tier: "high", changed: true });
+  });
+});
