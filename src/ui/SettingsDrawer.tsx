@@ -2,9 +2,12 @@ import { useEffect, useRef } from "react";
 import { clearCalibration } from "../calibration";
 import { GESTURE_CONFIG } from "../gestures/config";
 import { useUiStore } from "../store/uiStore";
+import type { CameraDevice } from "../tracking/camera";
 
 export type SettingsDrawerProps = {
   open: boolean;
+  cameraDevices: CameraDevice[];
+  onSelectCamera: (deviceId: string | null) => void;
   onClose: () => void;
   onOpenCalibration: () => void;
   onResetCalibration: (pinchEnter: number, pinchExit: number) => void;
@@ -53,6 +56,8 @@ function SwitchRow({
  */
 export function SettingsDrawer({
   open,
+  cameraDevices,
+  onSelectCamera,
   onClose,
   onOpenCalibration,
   onResetCalibration,
@@ -65,6 +70,7 @@ export function SettingsDrawer({
   const aimAssistEnabled = useUiStore((state) => state.aimAssistEnabled);
   const lookaheadMs = useUiStore((state) => state.lookaheadMs);
   const dominantHand = useUiStore((state) => state.dominantHand);
+  const selectedCameraId = useUiStore((state) => state.selectedCameraId);
   const showOverlay = useUiStore((state) => state.showOverlay);
   const showHandGhost = useUiStore((state) => state.showHandGhost);
   const soundEnabled = useUiStore((state) => state.soundEnabled);
@@ -194,6 +200,27 @@ export function SettingsDrawer({
                 ))}
               </div>
             </div>
+            {cameraDevices.length > 0 && (
+              <label className="block space-y-1.5 py-1">
+                <span className="text-xs">Camera device</span>
+                <select
+                  aria-label="Camera device"
+                  value={selectedCameraId ?? ""}
+                  onChange={(e) => {
+                    const nextId = e.target.value || null;
+                    onSelectCamera(nextId);
+                  }}
+                  className="min-h-[38px] w-full rounded-lg border border-[var(--color-hairline)] bg-[var(--color-ink)] px-2.5 py-1.5 text-xs text-[var(--color-paper)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
+                >
+                  <option value="">System default</option>
+                  {cameraDevices.map((cam) => (
+                    <option key={cam.deviceId} value={cam.deviceId}>
+                      {cam.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"

@@ -1,6 +1,11 @@
 import { log } from "../lib/log";
 import type { TrackingStatus } from "./types";
 
+export type CameraDevice = {
+  deviceId: string;
+  label: string;
+};
+
 export type CameraSession = {
   stream: MediaStream;
   stop: () => void;
@@ -26,13 +31,53 @@ function classifyCameraError(error: unknown): Extract<TrackingStatus, "denied" |
   return "unavailable";
 }
 
+export async function listCameraDevices(): Promise<CameraDevice[]> {
+  if (
+    typeof navigator === "undefined" ||
+    !("mediaDevices" in navigator) ||
+    typeof navigator.mediaDevices.enumerateDevices !== "function"
+  ) {
+    return [];
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    let count = 0;
+    return devices
+      .filter((d) => d.kind === "videoinput")
+      .map((d) => {
+        count += 1;
+        return {
+          deviceId: d.deviceId,
+          label: d.label || `Camera ${String(count)}`,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeCameraDeviceChange(onChange: () => void): () => void {
+  if (
+    typeof navigator === "undefined" ||
+    !("mediaDevices" in navigator) ||
+    typeof navigator.mediaDevices.addEventListener !== "function"
+  ) {
+    return () => {};
+  }
+  navigator.mediaDevices.addEventListener("devicechange", onChange);
+  return () => {
+    navigator.mediaDevices.removeEventListener("devicechange", onChange);
+  };
+}
+
 /**
- * Requests webcam access at 640x480@30, binds the stream to the video element,
- * and returns a cleanup handle that stops all MediaStreamTracks on teardown.
+ * Requests webcam access at 640x480@30 (optionally targeting a specific deviceId),
+ * binds the stream to the video element, and returns a cleanup handle.
  */
 export async function startCamera(
   video: HTMLVideoElement,
   onLost?: () => void,
+  deviceId?: string | null,
 ): Promise<CameraResult> {
   if (!("mediaDevices" in navigator) || typeof navigator.mediaDevices.getUserMedia !== "function") {
     return {
@@ -43,8 +88,17 @@ export async function startCamera(
   }
 
   try {
+    const constraints: MediaTrackConstraints = deviceId
+      ? {
+          width: VIDEO_CONSTRAINTS.width,
+          height: VIDEO_CONSTRAINTS.height,
+          frameRate: VIDEO_CONSTRAINTS.frameRate,
+          deviceId: { ideal: deviceId },
+        }
+      : VIDEO_CONSTRAINTS;
+
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: VIDEO_CONSTRAINTS,
+      video: constraints,
       audio: false,
     });
 

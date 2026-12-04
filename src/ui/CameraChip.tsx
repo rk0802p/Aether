@@ -52,7 +52,9 @@ export function CameraChip({
             ? `Cam · ${qualityLevel}`
             : status === "requesting"
               ? "Starting"
-              : "Mouse mode"}
+              : status === "lost"
+                ? "Cam · lost"
+                : "Mouse mode"}
         </span>
 
         {status === "ready" ? (
@@ -69,10 +71,14 @@ export function CameraChip({
             type="button"
             onClick={onStartCamera}
             disabled={status === "requesting"}
-            aria-label="Enable camera hand tracking"
+            aria-label={status === "lost" ? "Reconnect camera" : "Enable camera hand tracking"}
             className="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
           >
-            {status === "requesting" ? "Starting..." : "Enable camera"}
+            {status === "requesting"
+              ? "Starting..."
+              : status === "lost"
+                ? "Reconnect"
+                : "Enable camera"}
           </button>
         )}
       </div>

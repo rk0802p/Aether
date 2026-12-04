@@ -30,6 +30,7 @@ export type UiState = {
   aimAssistEnabled: boolean;
   lookaheadMs: number;
   dominantHand: DominantHand;
+  selectedCameraId: string | null;
   qualityTier: QualityTier;
   showHandGhost: boolean;
   qualityLevel: QualityLevel;
@@ -48,6 +49,7 @@ export type UiState = {
   setAimAssistEnabled: (enabled: boolean) => void;
   setLookaheadMs: (ms: number) => void;
   setDominantHand: (hand: DominantHand) => void;
+  setSelectedCameraId: (deviceId: string | null) => void;
   setQualityTier: (tier: QualityTier) => void;
   setShowHandGhost: (show: boolean) => void;
   setQuality: (level: QualityLevel, hint: string | null) => void;
@@ -63,6 +65,7 @@ type PersistedSettings = {
   aimAssistEnabled: boolean;
   lookaheadMs: number;
   dominantHand: DominantHand;
+  selectedCameraId: string | null;
   reducedMotionOverride: ReducedMotionOverride;
 };
 
@@ -74,6 +77,7 @@ const DEFAULT_PERSISTED: PersistedSettings = {
   aimAssistEnabled: true,
   lookaheadMs: 30,
   dominantHand: "auto",
+  selectedCameraId: null,
   reducedMotionOverride: "auto",
 };
 
@@ -124,6 +128,10 @@ function loadPersistedSettings(): PersistedSettings {
       dominantHand: isDominantHand(obj.dominantHand)
         ? obj.dominantHand
         : DEFAULT_PERSISTED.dominantHand,
+      selectedCameraId:
+        typeof obj.selectedCameraId === "string" && obj.selectedCameraId.length > 0
+          ? obj.selectedCameraId
+          : null,
       reducedMotionOverride: isReducedMotionOverride(obj.reducedMotionOverride)
         ? obj.reducedMotionOverride
         : DEFAULT_PERSISTED.reducedMotionOverride,
@@ -144,6 +152,7 @@ function savePersistedSettings(state: PersistedSettings): void {
       aimAssistEnabled: state.aimAssistEnabled,
       lookaheadMs: state.lookaheadMs,
       dominantHand: state.dominantHand,
+      selectedCameraId: state.selectedCameraId,
       reducedMotionOverride: state.reducedMotionOverride,
     };
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
@@ -175,6 +184,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   aimAssistEnabled: initialSettings.aimAssistEnabled,
   lookaheadMs: initialSettings.lookaheadMs,
   dominantHand: initialSettings.dominantHand,
+  selectedCameraId: initialSettings.selectedCameraId,
   qualityTier: "high",
   showHandGhost: initialSettings.showHandGhost,
   qualityLevel: "good",
@@ -226,6 +236,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   setDominantHand: (dominantHand) => {
     set({ dominantHand });
+    savePersistedSettings(get());
+  },
+  setSelectedCameraId: (selectedCameraId) => {
+    set({ selectedCameraId });
     savePersistedSettings(get());
   },
   setQualityTier: (qualityTier) => {
