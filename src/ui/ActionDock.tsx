@@ -6,12 +6,13 @@ export type ActionDockProps = {
   clipRecording: boolean;
   onSnap: () => void;
   onResetView: () => void;
+  onCopyLink: () => void;
   onToggleClip: () => void;
   onOpenSettings: () => void;
 };
 
 /**
- * Bottom-right vertical icon dock for Snap, Reset, 10s Clip Record, Settings, and #bench.
+ * Bottom-right vertical icon dock for Snap, Reset, Copy Link, 10s Clip Record, Settings, and #bench.
  * Uses inline SVGs and 44px touch targets.
  */
 export function ActionDock({
@@ -19,11 +20,23 @@ export function ActionDock({
   clipRecording,
   onSnap,
   onResetView,
+  onCopyLink,
   onToggleClip,
   onOpenSettings,
 }: ActionDockProps) {
   const qualityTier = useUiStore((state) => state.qualityTier);
   const [secondsLeft, setSecondsLeft] = useState(10);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (!copiedLink) return;
+    const id = window.setTimeout(() => {
+      setCopiedLink(false);
+    }, 1400);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [copiedLink]);
 
   useEffect(() => {
     if (!clipRecording) {
@@ -65,6 +78,28 @@ export function ActionDock({
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
           <path d="M3 3v5h5" />
         </svg>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          onCopyLink();
+          setCopiedLink(true);
+        }}
+        title={copiedLink ? "Link copied" : "Copy shareable link"}
+        aria-label={copiedLink ? "Link copied" : "Copy shareable link"}
+        className={`${btnBase} ${copiedLink ? "text-[var(--color-accent)]" : ""}`}
+      >
+        {copiedLink ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+        )}
       </button>
 
       <button

@@ -7,6 +7,7 @@ import { createGestureConfig } from "./gestures/config";
 import { inputBus } from "./input/inputBus";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
+import { formatLookHash, parseLookHash } from "./lib/shareLook";
 import {
   downloadCanvasScreenshot,
   pickSupportedMimeType,
@@ -110,6 +111,9 @@ export function App() {
   const clipSupported = pickSupportedMimeType() !== null;
 
   const trackingStatus = useUiStore((state) => state.trackingStatus);
+  const roomIndex = useUiStore((state) => state.roomIndex);
+  const materialIndex = useUiStore((state) => state.materialIndex);
+  const lightingIndex = useUiStore((state) => state.lightingIndex);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const clutchEngaged = useUiStore((state) => state.clutchEngaged);
   const dominantHand = useUiStore((state) => state.dominantHand);
@@ -508,14 +512,32 @@ export function App() {
   );
 
   useEffect(() => {
-    const onHash = (): void => {
-      setIsBenchRoute(window.location.hash === "#bench");
+    const applyHash = (): void => {
+      if (window.location.hash === "#bench") {
+        setIsBenchRoute(true);
+        return;
+      }
+      setIsBenchRoute(false);
+      const parsed = parseLookHash(window.location.hash);
+      const ui = useUiStore.getState();
+      if (parsed.roomIndex !== undefined) ui.setRoomIndex(parsed.roomIndex);
+      if (parsed.materialIndex !== undefined) ui.setMaterialIndex(parsed.materialIndex);
+      if (parsed.lightingIndex !== undefined) ui.setLightingIndex(parsed.lightingIndex);
     };
-    window.addEventListener("hashchange", onHash);
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
     return () => {
-      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("hashchange", applyHash);
     };
   }, []);
+
+  useEffect(() => {
+    if (isBenchRoute) return;
+    const nextHash = formatLookHash(roomIndex, materialIndex, lightingIndex);
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, "", nextHash);
+    }
+  }, [isBenchRoute, roomIndex, materialIndex, lightingIndex]);
 
   useEffect(() => {
     return () => {
@@ -638,6 +660,11 @@ export function App() {
         }}
         onResetView={() => {
           inputBus.emit({ type: "reset-view" });
+        }}
+        onCopyLink={() => {
+          const nextHash = formatLookHash(roomIndex, materialIndex, lightingIndex);
+          window.history.replaceState(null, "", nextHash);
+          void navigator.clipboard.writeText(window.location.href).catch(() => undefined);
         }}
         onToggleClip={handleToggleClip}
         onOpenSettings={() => {
