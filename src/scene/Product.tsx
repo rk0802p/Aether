@@ -1,11 +1,74 @@
+import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { easing } from "maath";
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { inputBus } from "../input/inputBus";
 import { useUiStore } from "../store/uiStore";
 import { Interactable } from "./Interactable";
-import { DEFAULT_MATERIAL, MATERIAL_PRESETS } from "./presets";
+import { DEFAULT_MATERIAL, MATERIAL_PRESETS, type MaterialPreset } from "./presets";
+
+const MODEL_PATH = "/assets/product.glb";
+
+function applyPresetToClone(root: THREE.Object3D, preset: MaterialPreset): void {
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const mat: unknown = child.material;
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    mat.color.set(preset.color);
+    if (preset.id !== "original") {
+      mat.metalness = preset.metalness;
+      mat.roughness = preset.roughness;
+    }
+    mat.needsUpdate = true;
+  });
+}
+
+function SneakerModel({ preset }: { preset: MaterialPreset }) {
+  const { scene } = useGLTF(MODEL_PATH, "/draco/");
+
+  const normalized = useMemo(() => {
+    const clone = scene.clone(true);
+    // Clone materials so each room instance can vary independently.
+    clone.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.Material) {
+        child.material = child.material.clone();
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const scale = 2.1 / maxDim;
+    clone.scale.setScalar(scale);
+    clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+    return clone;
+  }, [scene]);
+
+  useEffect(() => {
+    applyPresetToClone(normalized, preset);
+  }, [normalized, preset]);
+
+  return <primitive object={normalized} />;
+}
+
+function ProceduralPlaceholder({ preset }: { preset: MaterialPreset }) {
+  return (
+    <mesh>
+      <torusKnotGeometry args={[0.65, 0.2, 96, 24]} />
+      <meshStandardMaterial
+        color={preset.color}
+        metalness={preset.metalness}
+        roughness={preset.roughness}
+        wireframe
+      />
+    </mesh>
+  );
+}
 
 export type ProductProps = {
   position?: [number, number, number];
@@ -13,8 +76,8 @@ export type ProductProps = {
 };
 
 /**
- * Procedural hero product (sculpted torus-knot + orbital ring) supporting
- * pinch-grab, fist-orbit with inertia, two-hand/wheel scale, and live material presets.
+ * Compressed glTF hero product (Khronos MaterialsVariantsShoe) supporting
+ * pinch-grab, fist-orbit with inertia, two-hand/wheel scale, and material presets.
  */
 export function Product({
   position = [0, 0.15, 0],
@@ -68,7 +131,6 @@ export function Product({
       easing.damp(group.scale, "y", s.targetScale, 0.15, delta);
       easing.damp(group.scale, "z", s.targetScale, 0.15, delta);
 
-      // Apply fist angular velocity with exponential inertia decay + gentle idle spin.
       group.rotation.y += s.velY * delta + 0.18 * delta;
       group.rotation.x += s.velX * delta;
       easing.damp(group.rotation, "z", -s.twoHandRotZ, 0.15, delta);
@@ -86,24 +148,9 @@ export function Product({
       ref={meshGroupRef}
       position={interactive ? [0, 0, 0] : position}
     >
-      <mesh>
-        <torusKnotGeometry args={[0.7, 0.23, 160, 32]} />
-        <meshPhysicalMaterial
-          color={preset.color}
-          metalness={preset.metalness}
-          roughness={preset.roughness}
-          clearcoat={preset.clearcoat}
-          clearcoatRoughness={0.12}
-        />
-      </mesh>
-      <mesh rotation={[Math.PI / 3, 0.3, 0]}>
-        <torusGeometry args={[1.18, 0.022, 16, 96]} />
-        <meshStandardMaterial
-          color="#94a3b8"
-          metalness={0.85}
-          roughness={0.25}
-        />
-      </mesh>
+      <Suspense fallback={<ProceduralPlaceholder preset={preset} />}>
+        <SneakerModel preset={preset} />
+      </Suspense>
     </group>
   );
 
@@ -147,3 +194,5 @@ export function Product({
     </Interactable>
   );
 }
+
+useGLTF.preload(MODEL_PATH, "/draco/");

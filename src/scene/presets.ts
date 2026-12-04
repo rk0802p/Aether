@@ -8,12 +8,12 @@ export type MaterialPreset = {
 };
 
 export const DEFAULT_MATERIAL: MaterialPreset = {
-  id: "titanium",
-  name: "Brushed Titanium",
-  color: "#cbd5e1",
-  metalness: 0.9,
-  roughness: 0.22,
-  clearcoat: 0.4,
+  id: "original",
+  name: "Original Finish",
+  color: "#ffffff",
+  metalness: 0.15,
+  roughness: 0.45,
+  clearcoat: 0.2,
 };
 
 export const MATERIAL_PRESETS: readonly MaterialPreset[] = [
