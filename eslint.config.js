@@ -31,4 +31,10 @@ export default tseslint.config(
       "no-console": "error",
     },
   },
+  {
+    files: ["src/lib/log.ts"],
+    rules: {
+      "no-console": "off",
+    },
+  },
 );
