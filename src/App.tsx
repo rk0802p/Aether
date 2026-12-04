@@ -103,7 +103,12 @@ export function App() {
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const clutchEngaged = useUiStore((state) => state.clutchEngaged);
+  const dominantHand = useUiStore((state) => state.dominantHand);
   const reducedMotionOverride = useUiStore((state) => state.reducedMotionOverride);
+
+  useEffect(() => {
+    engineRef.current.setPreferredHandedness(dominantHand);
+  }, [dominantHand]);
 
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = reducedMotionOverride;
@@ -149,7 +154,12 @@ export function App() {
 
   const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
     handsRef.current = frame.hands;
-    const primary = frame.hands[0];
+    const state = engineRef.current.processFrame(frame, (event) => {
+      inputBus.emit(event);
+    });
+
+    const primary =
+      state.primaryHandIndex >= 0 ? frame.hands[state.primaryHandIndex] : undefined;
     if (primary) {
       handStore.ghostActive = true;
       for (let i = 0; i < 21; i++) {
@@ -163,10 +173,6 @@ export function App() {
     } else {
       handStore.ghostActive = false;
     }
-
-    const state = engineRef.current.processFrame(frame, (event) => {
-      inputBus.emit(event);
-    });
 
     handStore.dwellProgress = state.dwellProgress;
     handStore.clutchEngaged = state.clutchEngaged;
@@ -409,6 +415,10 @@ export function App() {
           handStore.isGrabbing = false;
           updateCursor(event.ndc);
           playSfx("release", ui.soundEnabled);
+          break;
+        case "scale":
+          handStore.scaleFactor = event.factor;
+          handStore.rotateRad = event.rotateRad;
           break;
         case "room-change":
           ui.stepRoom(event.direction);

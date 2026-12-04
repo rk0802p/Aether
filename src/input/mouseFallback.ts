@@ -1,3 +1,4 @@
+import { handStore } from "../store/handStore";
 import type { InputBus } from "./inputBus";
 
 export type RectLike = {
@@ -12,8 +13,28 @@ const WHEEL_SCALE_SENSITIVITY = 0.001;
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 2.5;
 
+const UI_TARGET_SELECTOR =
+  'button, a, input, select, textarea, label, nav, aside, [role="button"], [role="switch"], [role="radio"], [role="slider"], [role="dialog"], [role="toolbar"], [role="region"], [data-ui-panel]';
+
+const KEY_IGNORE_SELECTOR =
+  'input, select, textarea, [contenteditable="true"], [role="slider"], [role="dialog"]';
+
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
+
+export function isUiEventTarget(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) {
+    return false;
+  }
+  return target.closest(UI_TARGET_SELECTOR) !== null;
+}
+
+export function shouldIgnoreKeyboardTarget(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) {
+    return false;
+  }
+  return target.closest(KEY_IGNORE_SELECTOR) !== null;
+}
 
 /**
  * Converts viewport client coordinates into clamped Normalized Device Coordinates [-1, 1].
@@ -46,13 +67,14 @@ export function attachMouseFallback(
   let lastX = 0;
   let lastY = 0;
   let didDrag = false;
-  let currentScale = 1;
   let activeTouchId: number | null = null;
 
   const getNdc = (clientX: number, clientY: number): [number, number] =>
     clientToNdc(clientX, clientY, element.getBoundingClientRect());
 
   const onMouseMove = (e: MouseEvent): void => {
+    if (dragMode === "none" && isUiEventTarget(e.target)) return;
+
     const ndc = getNdc(e.clientX, e.clientY);
     bus.emit({ type: "hover", ndc });
 
@@ -83,6 +105,7 @@ export function attachMouseFallback(
   };
 
   const onMouseDown = (e: MouseEvent): void => {
+    if (isUiEventTarget(e.target)) return;
     downX = e.clientX;
     downY = e.clientY;
     lastX = e.clientX;
@@ -97,6 +120,7 @@ export function attachMouseFallback(
   };
 
   const onMouseUp = (e: MouseEvent): void => {
+    if (dragMode === "none") return;
     const ndc = getNdc(e.clientX, e.clientY);
     if (dragMode === "grab" && didDrag) {
       bus.emit({ type: "grab-end", ndc });
@@ -108,20 +132,24 @@ export function attachMouseFallback(
   };
 
   const onContextMenu = (e: MouseEvent): void => {
+    if (isUiEventTarget(e.target)) return;
     e.preventDefault();
   };
 
   const onWheel = (e: WheelEvent): void => {
+    if (isUiEventTarget(e.target)) return;
     e.preventDefault();
-    currentScale = clamp(
-      currentScale * (1 - e.deltaY * WHEEL_SCALE_SENSITIVITY),
+    const nextScale = clamp(
+      handStore.scaleFactor * (1 - e.deltaY * WHEEL_SCALE_SENSITIVITY),
       MIN_SCALE,
       MAX_SCALE,
     );
-    bus.emit({ type: "scale", factor: currentScale, rotateRad: 0 });
+    handStore.scaleFactor = nextScale;
+    bus.emit({ type: "scale", factor: nextScale, rotateRad: handStore.rotateRad });
   };
 
   const onTouchStart = (e: TouchEvent): void => {
+    if (isUiEventTarget(e.target)) return;
     const touch = e.changedTouches[0];
     if (!touch || activeTouchId !== null) return;
     activeTouchId = touch.identifier;
@@ -168,6 +196,7 @@ export function attachMouseFallback(
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.defaultPrevented || shouldIgnoreKeyboardTarget(e.target)) return;
     if (e.key === "ArrowLeft") {
       bus.emit({ type: "room-change", direction: -1 });
     } else if (e.key === "ArrowRight") {

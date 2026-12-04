@@ -12,6 +12,7 @@ export type TrackingStatus =
   | "lost";
 
 export type ReducedMotionOverride = "auto" | "on" | "off";
+export type DominantHand = "auto" | "Left" | "Right";
 
 export const ROOM_COUNT = 3;
 
@@ -28,6 +29,7 @@ export type UiState = {
   soundEnabled: boolean;
   aimAssistEnabled: boolean;
   lookaheadMs: number;
+  dominantHand: DominantHand;
   qualityTier: QualityTier;
   showHandGhost: boolean;
   qualityLevel: QualityLevel;
@@ -45,6 +47,7 @@ export type UiState = {
   setSoundEnabled: (enabled: boolean) => void;
   setAimAssistEnabled: (enabled: boolean) => void;
   setLookaheadMs: (ms: number) => void;
+  setDominantHand: (hand: DominantHand) => void;
   setQualityTier: (tier: QualityTier) => void;
   setShowHandGhost: (show: boolean) => void;
   setQuality: (level: QualityLevel, hint: string | null) => void;
@@ -70,6 +73,7 @@ export const useUiStore = create<UiState>((set) => ({
   soundEnabled: true,
   aimAssistEnabled: true,
   lookaheadMs: 30,
+  dominantHand: "auto",
   qualityTier: "high",
   showHandGhost: true,
   qualityLevel: "good",
@@ -112,6 +116,9 @@ export const useUiStore = create<UiState>((set) => ({
   },
   setLookaheadMs: (lookaheadMs) => {
     set({ lookaheadMs });
+  },
+  setDominantHand: (dominantHand) => {
+    set({ dominantHand });
   },
   setQualityTier: (qualityTier) => {
     set({ qualityTier });

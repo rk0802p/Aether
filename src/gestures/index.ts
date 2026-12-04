@@ -1,18 +1,21 @@
 import { OneEuroFilter } from "../filters/oneEuro";
 import type { InputEvent } from "../input/inputBus";
 import { mapCameraPointToNdc, mirrorX } from "../input/mapping";
-import type { GestureLabel } from "../store/handStore";
-import type { HandFrame } from "../tracking/types";
+import { handStore, type GestureLabel } from "../store/handStore";
+import type { HandFrame, TrackedHand } from "../tracking/types";
 import { classifyHand } from "./classify";
 import { createClutch } from "./clutch";
 import { GESTURE_CONFIG, type GestureConfig } from "./config";
-import { palmCenter } from "./geometry";
+import { palmCenter, pinchRatio } from "./geometry";
 import { createHandStateMachine } from "./stateMachine";
 import { createSwipeDetector } from "./swipe";
 import { createTwoHandTracker } from "./twoHand";
 
+export type PreferredHandedness = "auto" | "Left" | "Right";
+
 export type GestureEngineState = {
   primaryGesture: GestureLabel;
+  primaryHandIndex: number;
   dwellProgress: number;
   isTwoHand: boolean;
   clutchEngaged: boolean;
@@ -22,6 +25,7 @@ export type GestureEngineState = {
 
 export type GestureEngineOptions = {
   clutchEnabled?: boolean;
+  preferredHandedness?: PreferredHandedness;
 };
 
 export type GestureEngine = {
@@ -30,9 +34,54 @@ export type GestureEngine = {
     emit: (event: InputEvent) => void,
   ) => GestureEngineState;
   setClutchEnabled: (enabled: boolean) => void;
+  setPreferredHandedness: (preferred: PreferredHandedness) => void;
   forceDisengage: () => void;
   reset: () => void;
 };
+
+const PRE_PINCH_BUFFER_SIZE = 5;
+const distNdcScratch: [number, number] = [0, 0];
+
+function selectPrimaryHandIndex(
+  hands: readonly TrackedHand[],
+  preferred: PreferredHandedness,
+  hasPrevCursor: boolean,
+  prevCursorNdc: readonly [number, number],
+  activeRegion: GestureConfig["ACTIVE_REGION"],
+): number {
+  if (hands.length === 0) return -1;
+  const h0 = hands[0];
+  const h1 = hands[1];
+  if (!h0) return -1;
+  if (!h1) return 0;
+
+  if (preferred !== "auto") {
+    const m0 = h0.handedness === preferred;
+    const m1 = h1.handedness === preferred;
+    if (m0 && !m1) return 0;
+    if (m1 && !m0) return 1;
+  }
+
+  if (hasPrevCursor) {
+    const tip0 = h0.landmarks[8];
+    const tip1 = h1.landmarks[8];
+    if (tip0 && tip1) {
+      mapCameraPointToNdc(tip0.x, tip0.y, activeRegion, distNdcScratch);
+      const d0 = Math.hypot(
+        distNdcScratch[0] - prevCursorNdc[0],
+        distNdcScratch[1] - prevCursorNdc[1],
+      );
+      mapCameraPointToNdc(tip1.x, tip1.y, activeRegion, distNdcScratch);
+      const d1 = Math.hypot(
+        distNdcScratch[0] - prevCursorNdc[0],
+        distNdcScratch[1] - prevCursorNdc[1],
+      );
+      return d1 < d0 ? 1 : 0;
+    }
+  }
+
+  return 0;
+}
 
 /**
  * Pure gesture engine: converts HandFrame landmarks into discrete and continuous
@@ -50,6 +99,8 @@ export function createGestureEngine(
   const clutch = createClutch(config);
 
   let clutchEnabled = options.clutchEnabled ?? false;
+  let preferredHandedness: PreferredHandedness =
+    options.preferredHandedness ?? "auto";
 
   const filterTipX = new OneEuroFilter();
   const filterTipY = new OneEuroFilter();
@@ -57,10 +108,17 @@ export function createGestureEngine(
   const filterWristY = new OneEuroFilter();
 
   const ndcScratch: [number, number] = [0, 0];
+  const grabStartNdcScratch: [number, number] = [0, 0];
   const palmScratch: [number, number] = [0, 0];
+
+  const prePinchRingX = new Float64Array(PRE_PINCH_BUFFER_SIZE);
+  const prePinchRingY = new Float64Array(PRE_PINCH_BUFFER_SIZE);
+  let prePinchWriteIdx = 0;
+  let prePinchCount = 0;
 
   let wasTracking = false;
   let wasGrabbing = false;
+  let hasPrevCursor = false;
   let lastWristX: number | null = null;
   let lastWristY: number | null = null;
 
@@ -71,6 +129,7 @@ export function createGestureEngine(
 
   const engineState: GestureEngineState = {
     primaryGesture: "none",
+    primaryHandIndex: -1,
     dwellProgress: 0,
     isTwoHand: false,
     clutchEngaged: !clutchEnabled,
@@ -84,6 +143,11 @@ export function createGestureEngine(
     engineState.dwellProgress = 0;
   };
 
+  const resetPrePinch = (): void => {
+    prePinchWriteIdx = 0;
+    prePinchCount = 0;
+  };
+
   const resetInteractionState = (): void => {
     filterTipX.reset();
     filterTipY.reset();
@@ -93,6 +157,8 @@ export function createGestureEngine(
     twoHand.update(false, 0, 0, 0, 0);
     lastWristX = null;
     lastWristY = null;
+    hasPrevCursor = false;
+    resetPrePinch();
     resetDwell();
     engineState.isTwoHand = false;
   };
@@ -105,10 +171,15 @@ export function createGestureEngine(
     wasTracking = false;
     wasGrabbing = false;
     engineState.primaryGesture = "none";
+    engineState.primaryHandIndex = -1;
     engineState.clutchEngaged = !clutchEnabled;
     engineState.clutchProgress = clutchEnabled ? 0 : 1;
     engineState.cursorNdc[0] = 0;
     engineState.cursorNdc[1] = 0;
+  };
+
+  const setPreferredHandedness = (preferred: PreferredHandedness): void => {
+    preferredHandedness = preferred;
   };
 
   const setClutchEnabled = (enabled: boolean): void => {
@@ -138,8 +209,17 @@ export function createGestureEngine(
   ): GestureEngineState => {
     const aspect =
       frame.videoHeight > 0 ? frame.videoWidth / frame.videoHeight : 4 / 3;
-    const hand0 = frame.hands[0];
-    const hand1 = frame.hands[1];
+    const primaryIdx = selectPrimaryHandIndex(
+      frame.hands,
+      preferredHandedness,
+      hasPrevCursor,
+      engineState.cursorNdc,
+      config.ACTIVE_REGION,
+    );
+    const secondaryIdx = primaryIdx === 0 ? 1 : 0;
+    const hand0 = primaryIdx >= 0 ? frame.hands[primaryIdx] : undefined;
+    const hand1 = primaryIdx >= 0 ? frame.hands[secondaryIdx] : undefined;
+    engineState.primaryHandIndex = primaryIdx;
 
     const raw0 = hand0
       ? classifyHand(hand0.landmarks, sm0.getCurrent(), aspect, config)
@@ -219,16 +299,34 @@ export function createGestureEngine(
     }
 
     const tip0 = hand0.landmarks[8];
+    const thumb0 = hand0.landmarks[4];
     const wrist0 = hand0.landmarks[0];
     if (!tip0 || !wrist0) {
       return engineState;
     }
 
-    const fx = filterTipX.filter(tip0.x, frame.timestampMs);
-    const fy = filterTipY.filter(tip0.y, frame.timestampMs);
+    const ratio0 = pinchRatio(hand0.landmarks, aspect);
+    const useMidpoint =
+      thumb0 !== undefined &&
+      (gesture0 === "pinch" || ratio0 < config.PINCH_EXIT);
+    const rawCursorX = useMidpoint ? (tip0.x + thumb0.x) * 0.5 : tip0.x;
+    const rawCursorY = useMidpoint ? (tip0.y + thumb0.y) * 0.5 : tip0.y;
+
+    const fx = filterTipX.filter(rawCursorX, frame.timestampMs);
+    const fy = filterTipY.filter(rawCursorY, frame.timestampMs);
     mapCameraPointToNdc(fx, fy, config.ACTIVE_REGION, ndcScratch);
     engineState.cursorNdc[0] = ndcScratch[0];
     engineState.cursorNdc[1] = ndcScratch[1];
+    hasPrevCursor = true;
+
+    if (gesture0 !== "pinch" && !wasGrabbing && ratio0 >= config.PINCH_EXIT) {
+      prePinchRingX[prePinchWriteIdx] = ndcScratch[0];
+      prePinchRingY[prePinchWriteIdx] = ndcScratch[1];
+      prePinchWriteIdx = (prePinchWriteIdx + 1) % PRE_PINCH_BUFFER_SIZE;
+      if (prePinchCount < PRE_PINCH_BUFFER_SIZE) {
+        prePinchCount += 1;
+      }
+    }
 
     // Two-hand pinch takes priority over single-hand grab/rotate.
     const bothPinching =
@@ -250,6 +348,8 @@ export function createGestureEngine(
           tip0.y,
           mirrorX(tip1.x),
           tip1.y,
+          handStore.scaleFactor,
+          handStore.rotateRad,
         );
         engineState.isTwoHand = true;
         if (twoResult) {
@@ -273,7 +373,15 @@ export function createGestureEngine(
       lastWristY = null;
       if (!wasGrabbing) {
         wasGrabbing = true;
-        emit({ type: "grab-start", ndc: ndcScratch });
+        if (prePinchCount > 0) {
+          const oldestIdx =
+            prePinchCount < PRE_PINCH_BUFFER_SIZE ? 0 : prePinchWriteIdx;
+          grabStartNdcScratch[0] = prePinchRingX[oldestIdx] ?? ndcScratch[0];
+          grabStartNdcScratch[1] = prePinchRingY[oldestIdx] ?? ndcScratch[1];
+          emit({ type: "grab-start", ndc: grabStartNdcScratch });
+        } else {
+          emit({ type: "grab-start", ndc: ndcScratch });
+        }
       } else {
         emit({ type: "grab-move", ndc: ndcScratch });
       }
@@ -359,5 +467,11 @@ export function createGestureEngine(
     return engineState;
   };
 
-  return { processFrame, setClutchEnabled, forceDisengage, reset };
+  return {
+    processFrame,
+    setClutchEnabled,
+    setPreferredHandedness,
+    forceDisengage,
+    reset,
+  };
 }

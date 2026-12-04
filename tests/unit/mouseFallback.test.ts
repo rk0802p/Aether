@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { clientToNdc, type RectLike } from "../../src/input/mouseFallback";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  clientToNdc,
+  isUiEventTarget,
+  shouldIgnoreKeyboardTarget,
+  type RectLike,
+} from "../../src/input/mouseFallback";
 
 describe("clientToNdc", () => {
   const rect: RectLike = { left: 100, top: 50, width: 800, height: 600 };
@@ -22,5 +27,43 @@ describe("clientToNdc", () => {
 
   it("returns [0, 0] for zero-sized rects", () => {
     expect(clientToNdc(100, 100, { left: 0, top: 0, width: 0, height: 0 })).toEqual([0, 0]);
+  });
+});
+
+describe("UI & keyboard target guards", () => {
+  const originalElement = globalThis.Element;
+
+  afterEach(() => {
+    globalThis.Element = originalElement;
+  });
+
+  it("safely returns false for null/non-Element targets", () => {
+    expect(isUiEventTarget(null)).toBe(false);
+    expect(shouldIgnoreKeyboardTarget(null)).toBe(false);
+  });
+
+  it("detects UI elements and editable keyboard controls via closest()", () => {
+    class MockElement {
+      private readonly matches: Set<string>;
+      constructor(matches: string[]) {
+        this.matches = new Set(matches);
+      }
+      closest(selector: string): this | null {
+        const parts = selector.split(",").map((s) => s.trim());
+        return parts.some((p) => this.matches.has(p)) ? this : null;
+      }
+    }
+
+    globalThis.Element = MockElement as unknown as typeof Element;
+
+    const button = new MockElement(["button"]);
+    const slider = new MockElement(["input"]);
+    const canvas = new MockElement(["canvas"]);
+
+    expect(isUiEventTarget(button as unknown as EventTarget)).toBe(true);
+    expect(isUiEventTarget(canvas as unknown as EventTarget)).toBe(false);
+
+    expect(shouldIgnoreKeyboardTarget(slider as unknown as EventTarget)).toBe(true);
+    expect(shouldIgnoreKeyboardTarget(button as unknown as EventTarget)).toBe(false);
   });
 });

@@ -15,6 +15,8 @@ export type TwoHandTracker = {
     ay: number,
     bx: number,
     by: number,
+    baseScale?: number,
+    baseRotateRad?: number,
   ) => TwoHandResult | null;
   reset: () => void;
 };
@@ -37,6 +39,8 @@ export function createTwoHandTracker(): TwoHandTracker {
   let active = false;
   let startDistance = 1;
   let startAngle = 0;
+  let startScale = 1;
+  let startRotateRad = 0;
 
   const result: TwoHandResult = {
     active: false,
@@ -48,6 +52,8 @@ export function createTwoHandTracker(): TwoHandTracker {
     active = false;
     startDistance = 1;
     startAngle = 0;
+    startScale = 1;
+    startRotateRad = 0;
     result.active = false;
     result.factor = 1;
     result.rotateRad = 0;
@@ -59,6 +65,8 @@ export function createTwoHandTracker(): TwoHandTracker {
     ay: number,
     bx: number,
     by: number,
+    baseScale = 1,
+    baseRotateRad = 0,
   ): TwoHandResult | null => {
     if (!bothPinching) {
       if (active) {
@@ -76,15 +84,17 @@ export function createTwoHandTracker(): TwoHandTracker {
       active = true;
       startDistance = dist;
       startAngle = angle;
+      startScale = clamp(baseScale, MIN_SCALE, MAX_SCALE);
+      startRotateRad = baseRotateRad;
       result.active = true;
-      result.factor = 1;
-      result.rotateRad = 0;
+      result.factor = startScale;
+      result.rotateRad = startRotateRad;
       return result;
     }
 
     result.active = true;
-    result.factor = clamp(dist / startDistance, MIN_SCALE, MAX_SCALE);
-    result.rotateRad = wrapAngleRad(angle - startAngle);
+    result.factor = clamp(startScale * (dist / startDistance), MIN_SCALE, MAX_SCALE);
+    result.rotateRad = startRotateRad + wrapAngleRad(angle - startAngle);
     return result;
   };
 

@@ -64,6 +64,7 @@ export function SettingsDrawer({
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const aimAssistEnabled = useUiStore((state) => state.aimAssistEnabled);
   const lookaheadMs = useUiStore((state) => state.lookaheadMs);
+  const dominantHand = useUiStore((state) => state.dominantHand);
   const showOverlay = useUiStore((state) => state.showOverlay);
   const showHandGhost = useUiStore((state) => state.showHandGhost);
   const soundEnabled = useUiStore((state) => state.soundEnabled);
@@ -75,6 +76,7 @@ export function SettingsDrawer({
   const setClutchEnabled = useUiStore((state) => state.setClutchEnabled);
   const setAimAssistEnabled = useUiStore((state) => state.setAimAssistEnabled);
   const setLookaheadMs = useUiStore((state) => state.setLookaheadMs);
+  const setDominantHand = useUiStore((state) => state.setDominantHand);
   const setShowOverlay = useUiStore((state) => state.setShowOverlay);
   const setShowHandGhost = useUiStore((state) => state.setShowHandGhost);
   const setSoundEnabled = useUiStore((state) => state.setSoundEnabled);
@@ -165,6 +167,33 @@ export function SettingsDrawer({
                 className="w-full accent-[var(--color-accent)]"
               />
             </label>
+            <div className="space-y-1.5 py-1">
+              <span className="text-xs">Dominant hand</span>
+              <div
+                className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--color-hairline)] p-1"
+                role="radiogroup"
+                aria-label="Dominant hand"
+              >
+                {(["auto", "Left", "Right"] as const).map((hand) => (
+                  <button
+                    key={hand}
+                    type="button"
+                    role="radio"
+                    aria-checked={dominantHand === hand}
+                    onClick={() => {
+                      setDominantHand(hand);
+                    }}
+                    className={`rounded-md py-1 font-mono text-[11px] uppercase transition-colors ${
+                      dominantHand === hand
+                        ? "bg-[var(--color-accent)] font-semibold text-[var(--color-ink)]"
+                        : "text-[var(--color-paper-dim)] hover:text-[var(--color-paper)]"
+                    }`}
+                  >
+                    {hand}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"

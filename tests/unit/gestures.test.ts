@@ -166,4 +166,41 @@ describe("hysteresis, state machine, swipe, and two-hand math", () => {
     const scaledDown = twoHand.update(true, 0.5, 0.5, 0.55, 0.5);
     expect(scaledDown?.factor).toBe(0.5);
   });
+
+  it("preserves baseScale and baseRotateRad across two-hand sessions", () => {
+    const twoHand = createTwoHandTracker();
+    const entry = twoHand.update(true, 0.3, 0.5, 0.7, 0.5, 1.6, 0.4);
+    expect(entry?.factor).toBeCloseTo(1.6);
+    expect(entry?.rotateRad).toBeCloseTo(0.4);
+
+    // Halving distance halves 1.6 -> 0.8
+    const scaled = twoHand.update(true, 0.4, 0.5, 0.6, 0.5, 1.6, 0.4);
+    expect(scaled?.factor).toBeCloseTo(0.8);
+  });
+
+  it("prefers dominant handedness when two hands are present", () => {
+    const engine = createGestureEngine(undefined, { preferredHandedness: "Left" });
+    const firstPoint = (pointNormalFixture as FixtureFrame[])[0];
+    expect(firstPoint).toBeDefined();
+    if (!firstPoint) return;
+
+    const rightLm = firstPoint.hands[0]?.landmarks.map(([x = 0, y = 0, z = 0]) => ({ x, y, z })) ?? [];
+    const leftLm: Landmark[] = rightLm.map((l) => ({ x: 1 - l.x, y: l.y, z: l.z }));
+
+    const state = engine.processFrame(
+      {
+        timestampMs: 100,
+        inferenceMs: 4,
+        videoWidth: 640,
+        videoHeight: 480,
+        hands: [
+          { handedness: "Right", landmarks: rightLm },
+          { handedness: "Left", landmarks: leftLm },
+        ],
+      },
+      () => {},
+    );
+
+    expect(state.primaryHandIndex).toBe(1);
+  });
 });
