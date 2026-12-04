@@ -129,7 +129,7 @@ export function HandOverlay({ active, handsRef }: HandOverlayProps) {
       />
       <div
         ref={metricsRef}
-        className="pointer-events-none fixed right-6 bottom-6 z-20 font-mono text-xs text-neutral-400"
+        className="pointer-events-none fixed right-6 bottom-14 z-20 font-mono text-xs text-neutral-400"
       />
     </>
   );

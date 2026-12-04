@@ -1,17 +1,18 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { OneEuroFilter } from "./filters/oneEuro";
-import { GESTURE_CONFIG } from "./gestures/config";
+import { createGestureEngine, type GestureEngine } from "./gestures";
+import { createGestureConfig } from "./gestures/config";
 import { inputBus, type InputEvent } from "./input/inputBus";
-import { mapCameraPointToNdc } from "./input/mapping";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
-import { handStore } from "./store/handStore";
+import { handStore, type GestureLabel } from "./store/handStore";
 import { ROOM_COUNT, useUiStore } from "./store/uiStore";
 import { startCamera, type CameraSession } from "./tracking/camera";
 import { createHandLandmarker } from "./tracking/handLandmarker";
 import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "./tracking/types";
+import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
+import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { PermissionGate } from "./ui/PermissionGate";
 
@@ -43,6 +44,16 @@ export function App() {
   const eventTextRef = useRef<HTMLParagraphElement | null>(null);
   const handsRef = useRef<TrackedHand[]>([]);
 
+  const gestureConfigRef = useRef(createGestureConfig());
+  const engineRef = useRef<GestureEngine>(
+    createGestureEngine(gestureConfigRef.current),
+  );
+  const lastGestureRef = useRef<GestureLabel>("none");
+
+  const isRecordingRef = useRef(false);
+  const recordedFramesRef = useRef<RecordedFrame[]>([]);
+  const replayTimerRef = useRef<number | null>(null);
+
   const sessionRef = useRef<{
     camera: CameraSession | null;
     landmarker: HandLandmarker | null;
@@ -51,8 +62,40 @@ export function App() {
   }>({ camera: null, landmarker: null, loop: null, cancelled: false });
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const [recordedCount, setRecordedCount] = useState(0);
+
   const roomIndex = useUiStore((state) => state.roomIndex);
   const trackingStatus = useUiStore((state) => state.trackingStatus);
+
+  const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
+    handsRef.current = frame.hands;
+    const state = engineRef.current.processFrame(frame, (event) => {
+      inputBus.emit(event);
+    });
+
+    if (state.primaryGesture !== lastGestureRef.current) {
+      lastGestureRef.current = state.primaryGesture;
+      useUiStore.getState().setCurrentGesture(state.primaryGesture);
+    }
+
+    if (isLive) {
+      handStore.latencyMs = Math.max(0, performance.now() - frame.timestampMs);
+    }
+
+    if (isRecordingRef.current) {
+      recordedFramesRef.current.push({
+        t: Math.round(frame.timestampMs),
+        videoWidth: frame.videoWidth,
+        videoHeight: frame.videoHeight,
+        hands: frame.hands.map((h) => ({
+          handedness: h.handedness,
+          landmarks: h.landmarks.map((l) => [l.x, l.y, l.z]),
+        })),
+      });
+    }
+  }, []);
 
   const stopTracking = useCallback((nextStatus: "idle" | "lost" = "idle") => {
     const s = sessionRef.current;
@@ -64,50 +107,33 @@ export function App() {
     s.landmarker?.close();
     s.landmarker = null;
     handsRef.current = [];
+    engineRef.current.reset();
+    lastGestureRef.current = "none";
+    useUiStore.getState().setCurrentGesture("none");
     useUiStore.getState().setTrackingStatus(nextStatus);
+  }, []);
+
+  const stopReplay = useCallback(() => {
+    if (replayTimerRef.current !== null) {
+      window.clearTimeout(replayTimerRef.current);
+      replayTimerRef.current = null;
+    }
+    handsRef.current = [];
+    engineRef.current.reset();
+    lastGestureRef.current = "none";
+    useUiStore.getState().setCurrentGesture("none");
+    setIsReplaying(false);
   }, []);
 
   const handleStartCamera = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
 
+    stopReplay();
     stopTracking("idle");
     sessionRef.current.cancelled = false;
     setErrorMessage(null);
     useUiStore.getState().setTrackingStatus("requesting");
-
-    const filterX = new OneEuroFilter();
-    const filterY = new OneEuroFilter();
-    const ndcScratch: [number, number] = [0, 0];
-    let hadHand = false;
-
-    const onFrame = (frame: HandFrame): void => {
-      handsRef.current = frame.hands;
-      const primary = frame.hands[0];
-
-      if (!primary) {
-        if (hadHand) {
-          hadHand = false;
-          filterX.reset();
-          filterY.reset();
-          inputBus.emit({ type: "tracking", status: "lost" });
-        }
-        return;
-      }
-
-      if (!hadHand) {
-        hadHand = true;
-        inputBus.emit({ type: "tracking", status: "found" });
-      }
-
-      const indexTip = primary.landmarks[8];
-      if (!indexTip) return;
-
-      const fx = filterX.filter(indexTip.x, frame.timestampMs);
-      const fy = filterY.filter(indexTip.y, frame.timestampMs);
-      mapCameraPointToNdc(fx, fy, GESTURE_CONFIG.ACTIVE_REGION, ndcScratch);
-      inputBus.emit({ type: "hover", ndc: ndcScratch });
-    };
 
     void (async () => {
       try {
@@ -134,7 +160,9 @@ export function App() {
 
         sessionRef.current.camera = camResult.session;
         sessionRef.current.landmarker = landmarker;
-        sessionRef.current.loop = startTrackingLoop(video, landmarker, onFrame);
+        sessionRef.current.loop = startTrackingLoop(video, landmarker, (frame) => {
+          processTrackedFrame(frame, true);
+        });
         useUiStore.getState().setTrackingStatus("ready");
       } catch (error) {
         log.error("Failed to initialize hand tracking", error);
@@ -145,7 +173,73 @@ export function App() {
         }
       }
     })();
-  }, [stopTracking]);
+  }, [processTrackedFrame, stopReplay, stopTracking]);
+
+  const handleToggleRecord = useCallback(() => {
+    if (isRecordingRef.current) {
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setRecordedCount(recordedFramesRef.current.length);
+    } else {
+      recordedFramesRef.current = [];
+      setRecordedCount(0);
+      isRecordingRef.current = true;
+      setIsRecording(true);
+    }
+  }, []);
+
+  const handleExportRecording = useCallback(() => {
+    const data = JSON.stringify(recordedFramesRef.current, null, 2);
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gesture_recording_${String(Date.now())}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  const handleReplayFile = useCallback(
+    (frames: RecordedFrame[]) => {
+      if (frames.length === 0) return;
+      stopReplay();
+      engineRef.current.reset();
+      setIsReplaying(true);
+
+      let index = 0;
+      const scheduleStep = (): void => {
+        const current = frames[index];
+        if (!current) {
+          stopReplay();
+          return;
+        }
+
+        const handFrame: HandFrame = {
+          timestampMs: current.t,
+          inferenceMs: 0,
+          videoWidth: current.videoWidth || 640,
+          videoHeight: current.videoHeight || 480,
+          hands: current.hands.map((h) => ({
+            handedness: h.handedness,
+            landmarks: h.landmarks.map(([x, y, z]) => ({ x, y, z })),
+          })),
+        };
+        processTrackedFrame(handFrame, false);
+
+        index += 1;
+        const next = frames[index];
+        if (!next) {
+          replayTimerRef.current = window.setTimeout(stopReplay, 250);
+          return;
+        }
+        const delayMs = Math.max(1, next.t - current.t);
+        replayTimerRef.current = window.setTimeout(scheduleStep, delayMs);
+      };
+
+      scheduleStep();
+    },
+    [processTrackedFrame, stopReplay],
+  );
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -198,9 +292,10 @@ export function App() {
     return () => {
       detachFallback();
       unsubscribeBus();
+      stopReplay();
       stopTracking("idle");
     };
-  }, [stopTracking]);
+  }, [stopReplay, stopTracking]);
 
   return (
     <div
@@ -216,7 +311,10 @@ export function App() {
         playsInline
       />
 
-      <HandOverlay active={trackingStatus === "ready"} handsRef={handsRef} />
+      <HandOverlay
+        active={trackingStatus === "ready" || isReplaying}
+        handsRef={handsRef}
+      />
 
       <div className="pointer-events-none fixed top-6 left-6 z-20 space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-3 text-xs tracking-wider text-neutral-400 uppercase">
@@ -240,6 +338,19 @@ export function App() {
         onStopCamera={() => {
           stopTracking("idle");
         }}
+      />
+
+      <GestureHud />
+
+      <DebugPanel
+        config={gestureConfigRef.current}
+        isRecording={isRecording}
+        isReplaying={isReplaying}
+        recordedCount={recordedCount}
+        onToggleRecord={handleToggleRecord}
+        onExportRecording={handleExportRecording}
+        onReplayFile={handleReplayFile}
+        onStopReplay={stopReplay}
       />
 
       <div
