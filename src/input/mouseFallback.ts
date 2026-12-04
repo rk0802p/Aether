@@ -22,6 +22,31 @@ const KEY_IGNORE_SELECTOR =
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
+function wrapAngleRad(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export function computeTouchPinchTransform(
+  startDist: number,
+  startAngle: number,
+  startScale: number,
+  startRotateRad: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): { factor: number; rotateRad: number } {
+  const dist = Math.max(Math.hypot(bx - ax, by - ay), 1);
+  const angle = Math.atan2(by - ay, bx - ax);
+  return {
+    factor: clamp(startScale * (dist / Math.max(startDist, 1)), MIN_SCALE, MAX_SCALE),
+    rotateRad: startRotateRad + wrapAngleRad(angle - startAngle),
+  };
+}
+
 export function isUiEventTarget(target: EventTarget | null): boolean {
   if (typeof Element === "undefined" || !(target instanceof Element)) {
     return false;
@@ -68,6 +93,11 @@ export function attachMouseFallback(
   let lastY = 0;
   let didDrag = false;
   let activeTouchId: number | null = null;
+  let pinchTouches: [number, number] | null = null;
+  let pinchStartDist = 1;
+  let pinchStartAngle = 0;
+  let pinchStartScale = 1;
+  let pinchStartRotateRad = 0;
 
   const getNdc = (clientX: number, clientY: number): [number, number] =>
     clientToNdc(clientX, clientY, element.getBoundingClientRect());
@@ -150,8 +180,32 @@ export function attachMouseFallback(
 
   const onTouchStart = (e: TouchEvent): void => {
     if (isUiEventTarget(e.target)) return;
+
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (!t0 || !t1) return;
+      if (activeTouchId !== null && didDrag) {
+        bus.emit({ type: "grab-end", ndc: getNdc(lastX, lastY) });
+      }
+      activeTouchId = null;
+      didDrag = false;
+      pinchTouches = [t0.identifier, t1.identifier];
+      pinchStartDist = Math.max(
+        Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
+        1,
+      );
+      pinchStartAngle = Math.atan2(
+        t1.clientY - t0.clientY,
+        t1.clientX - t0.clientX,
+      );
+      pinchStartScale = handStore.scaleFactor;
+      pinchStartRotateRad = handStore.rotateRad;
+      return;
+    }
+
     const touch = e.changedTouches[0];
-    if (!touch || activeTouchId !== null) return;
+    if (!touch || activeTouchId !== null || pinchTouches !== null) return;
     activeTouchId = touch.identifier;
     downX = touch.clientX;
     downY = touch.clientY;
@@ -162,11 +216,35 @@ export function attachMouseFallback(
   };
 
   const onTouchMove = (e: TouchEvent): void => {
+    if (pinchTouches !== null && e.touches.length >= 2) {
+      const [id0, id1] = pinchTouches;
+      const allTouches = Array.from(e.touches);
+      const t0 = allTouches.find((t) => t.identifier === id0);
+      const t1 = allTouches.find((t) => t.identifier === id1);
+      if (!t0 || !t1) return;
+      const next = computeTouchPinchTransform(
+        pinchStartDist,
+        pinchStartAngle,
+        pinchStartScale,
+        pinchStartRotateRad,
+        t0.clientX,
+        t0.clientY,
+        t1.clientX,
+        t1.clientY,
+      );
+      handStore.scaleFactor = next.factor;
+      handStore.rotateRad = next.rotateRad;
+      bus.emit({ type: "scale", factor: next.factor, rotateRad: next.rotateRad });
+      return;
+    }
+
     if (activeTouchId === null) return;
     const touch = Array.from(e.changedTouches).find(
       (t) => t.identifier === activeTouchId,
     );
     if (!touch) return;
+    lastX = touch.clientX;
+    lastY = touch.clientY;
     const ndc = getNdc(touch.clientX, touch.clientY);
     bus.emit({ type: "hover", ndc });
 
@@ -180,6 +258,17 @@ export function attachMouseFallback(
   };
 
   const onTouchEnd = (e: TouchEvent): void => {
+    if (pinchTouches !== null) {
+      const [id0, id1] = pinchTouches;
+      const endedPinch = Array.from(e.changedTouches).some(
+        (t) => t.identifier === id0 || t.identifier === id1,
+      );
+      if (endedPinch || e.touches.length < 2) {
+        pinchTouches = null;
+      }
+      return;
+    }
+
     if (activeTouchId === null) return;
     const touch = Array.from(e.changedTouches).find(
       (t) => t.identifier === activeTouchId,

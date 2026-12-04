@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clientToNdc,
+  computeTouchPinchTransform,
   isUiEventTarget,
   shouldIgnoreKeyboardTarget,
   type RectLike,
@@ -65,5 +66,17 @@ describe("UI & keyboard target guards", () => {
 
     expect(shouldIgnoreKeyboardTarget(slider as unknown as EventTarget)).toBe(true);
     expect(shouldIgnoreKeyboardTarget(button as unknown as EventTarget)).toBe(false);
+  });
+
+  it("computes two-finger pinch scale and rotation relative to start state", () => {
+    // Initial distance 100px, angle 0, starting at scale 1.2 and rotate 0.3 rad
+    // New distance 150px (1.5x -> 1.8), rotated +90deg (+PI/2)
+    const res = computeTouchPinchTransform(100, 0, 1.2, 0.3, 0, 0, 0, 150);
+    expect(res.factor).toBeCloseTo(1.8);
+    expect(res.rotateRad).toBeCloseTo(0.3 + Math.PI / 2);
+
+    // Clamps extreme pinch distances to [0.5, 2.5]
+    expect(computeTouchPinchTransform(100, 0, 1, 0, 0, 0, 500, 0).factor).toBe(2.5);
+    expect(computeTouchPinchTransform(100, 0, 1, 0, 0, 0, 10, 0).factor).toBe(0.5);
   });
 });
