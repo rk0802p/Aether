@@ -12,8 +12,11 @@ export type HandStore = {
   cursorNdc: [number, number];
   isPinching: boolean;
   isGrabbing: boolean;
+  isHovering: boolean;
+  dwellProgress: number;
   scaleFactor: number;
   rotateRad: number;
+  lightPos: [number, number, number];
   hands: HandFrameData[];
   lastFrameMs: number;
   inferenceMs: number;
@@ -28,8 +31,11 @@ export const handStore: HandStore = {
   cursorNdc: [0, 0],
   isPinching: false,
   isGrabbing: false,
+  isHovering: false,
+  dwellProgress: 0,
   scaleFactor: 1,
   rotateRad: 0,
+  lightPos: [3, 4, 4],
   hands: [],
   lastFrameMs: 0,
   inferenceMs: 0,

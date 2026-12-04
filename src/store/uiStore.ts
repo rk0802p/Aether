@@ -13,10 +13,14 @@ export const ROOM_COUNT = 3;
 
 export type UiState = {
   roomIndex: number;
+  materialIndex: number;
+  lightingIndex: number;
   trackingStatus: TrackingStatus;
   currentGesture: GestureLabel;
   setRoomIndex: (index: number) => void;
   stepRoom: (direction: -1 | 1) => void;
+  setMaterialIndex: (index: number) => void;
+  setLightingIndex: (index: number) => void;
   setTrackingStatus: (status: TrackingStatus) => void;
   setCurrentGesture: (gesture: GestureLabel) => void;
 };
@@ -26,10 +30,12 @@ const clampRoom = (index: number): number =>
 
 /**
  * Cold-path Zustand store for discrete UI state changes
- * (room transitions, tracking status, and gesture label updates).
+ * (room transitions, material/lighting presets, tracking status, and gesture label).
  */
 export const useUiStore = create<UiState>((set) => ({
   roomIndex: 0,
+  materialIndex: 0,
+  lightingIndex: 0,
   trackingStatus: "idle",
   currentGesture: "none",
   setRoomIndex: (index) => {
@@ -37,6 +43,12 @@ export const useUiStore = create<UiState>((set) => ({
   },
   stepRoom: (direction) => {
     set((state) => ({ roomIndex: clampRoom(state.roomIndex + direction) }));
+  },
+  setMaterialIndex: (materialIndex) => {
+    set({ materialIndex });
+  },
+  setLightingIndex: (lightingIndex) => {
+    set({ lightingIndex });
   },
   setTrackingStatus: (trackingStatus) => {
     set({ trackingStatus });
