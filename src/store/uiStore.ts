@@ -53,6 +53,107 @@ export type UiState = {
   setQuality: (level: QualityLevel, hint: string | null) => void;
 };
 
+const SETTINGS_STORAGE_KEY = "aether:settings:v1";
+
+type PersistedSettings = {
+  clutchEnabled: boolean;
+  showOverlay: boolean;
+  showHandGhost: boolean;
+  soundEnabled: boolean;
+  aimAssistEnabled: boolean;
+  lookaheadMs: number;
+  dominantHand: DominantHand;
+  reducedMotionOverride: ReducedMotionOverride;
+};
+
+const DEFAULT_PERSISTED: PersistedSettings = {
+  clutchEnabled: true,
+  showOverlay: true,
+  showHandGhost: true,
+  soundEnabled: true,
+  aimAssistEnabled: true,
+  lookaheadMs: 30,
+  dominantHand: "auto",
+  reducedMotionOverride: "auto",
+};
+
+function isReducedMotionOverride(v: unknown): v is ReducedMotionOverride {
+  return v === "auto" || v === "on" || v === "off";
+}
+
+function isDominantHand(v: unknown): v is DominantHand {
+  return v === "auto" || v === "Left" || v === "Right";
+}
+
+function loadPersistedSettings(): PersistedSettings {
+  try {
+    if (typeof window === "undefined") return DEFAULT_PERSISTED;
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PERSISTED;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return DEFAULT_PERSISTED;
+    const obj = parsed as Record<string, unknown>;
+    return {
+      clutchEnabled:
+        typeof obj.clutchEnabled === "boolean"
+          ? obj.clutchEnabled
+          : DEFAULT_PERSISTED.clutchEnabled,
+      showOverlay:
+        typeof obj.showOverlay === "boolean"
+          ? obj.showOverlay
+          : DEFAULT_PERSISTED.showOverlay,
+      showHandGhost:
+        typeof obj.showHandGhost === "boolean"
+          ? obj.showHandGhost
+          : DEFAULT_PERSISTED.showHandGhost,
+      soundEnabled:
+        typeof obj.soundEnabled === "boolean"
+          ? obj.soundEnabled
+          : DEFAULT_PERSISTED.soundEnabled,
+      aimAssistEnabled:
+        typeof obj.aimAssistEnabled === "boolean"
+          ? obj.aimAssistEnabled
+          : DEFAULT_PERSISTED.aimAssistEnabled,
+      lookaheadMs:
+        typeof obj.lookaheadMs === "number" &&
+        Number.isFinite(obj.lookaheadMs) &&
+        obj.lookaheadMs >= 0 &&
+        obj.lookaheadMs <= 60
+          ? obj.lookaheadMs
+          : DEFAULT_PERSISTED.lookaheadMs,
+      dominantHand: isDominantHand(obj.dominantHand)
+        ? obj.dominantHand
+        : DEFAULT_PERSISTED.dominantHand,
+      reducedMotionOverride: isReducedMotionOverride(obj.reducedMotionOverride)
+        ? obj.reducedMotionOverride
+        : DEFAULT_PERSISTED.reducedMotionOverride,
+    };
+  } catch {
+    return DEFAULT_PERSISTED;
+  }
+}
+
+function savePersistedSettings(state: PersistedSettings): void {
+  try {
+    if (typeof window === "undefined") return;
+    const payload: PersistedSettings = {
+      clutchEnabled: state.clutchEnabled,
+      showOverlay: state.showOverlay,
+      showHandGhost: state.showHandGhost,
+      soundEnabled: state.soundEnabled,
+      aimAssistEnabled: state.aimAssistEnabled,
+      lookaheadMs: state.lookaheadMs,
+      dominantHand: state.dominantHand,
+      reducedMotionOverride: state.reducedMotionOverride,
+    };
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+const initialSettings = loadPersistedSettings();
+
 const clampRoom = (index: number): number =>
   Math.min(ROOM_COUNT - 1, Math.max(0, index));
 
@@ -60,22 +161,22 @@ const clampRoom = (index: number): number =>
  * Cold-path Zustand store for discrete UI state changes
  * (room transitions, material/lighting presets, tracking status, clutch, quality, and settings).
  */
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   roomIndex: 0,
   materialIndex: 0,
   lightingIndex: 0,
   trackingStatus: "idle",
   currentGesture: "none",
   clutchEngaged: false,
-  clutchEnabled: true,
-  showOverlay: true,
-  reducedMotionOverride: "auto",
-  soundEnabled: true,
-  aimAssistEnabled: true,
-  lookaheadMs: 30,
-  dominantHand: "auto",
+  clutchEnabled: initialSettings.clutchEnabled,
+  showOverlay: initialSettings.showOverlay,
+  reducedMotionOverride: initialSettings.reducedMotionOverride,
+  soundEnabled: initialSettings.soundEnabled,
+  aimAssistEnabled: initialSettings.aimAssistEnabled,
+  lookaheadMs: initialSettings.lookaheadMs,
+  dominantHand: initialSettings.dominantHand,
   qualityTier: "high",
-  showHandGhost: true,
+  showHandGhost: initialSettings.showHandGhost,
   qualityLevel: "good",
   qualityHint: null,
   setRoomIndex: (index) => {
@@ -101,30 +202,38 @@ export const useUiStore = create<UiState>((set) => ({
   },
   setClutchEnabled: (clutchEnabled) => {
     set({ clutchEnabled });
+    savePersistedSettings(get());
   },
   setShowOverlay: (showOverlay) => {
     set({ showOverlay });
+    savePersistedSettings(get());
   },
   setReducedMotionOverride: (reducedMotionOverride) => {
     set({ reducedMotionOverride });
+    savePersistedSettings(get());
   },
   setSoundEnabled: (soundEnabled) => {
     set({ soundEnabled });
+    savePersistedSettings(get());
   },
   setAimAssistEnabled: (aimAssistEnabled) => {
     set({ aimAssistEnabled });
+    savePersistedSettings(get());
   },
   setLookaheadMs: (lookaheadMs) => {
     set({ lookaheadMs });
+    savePersistedSettings(get());
   },
   setDominantHand: (dominantHand) => {
     set({ dominantHand });
+    savePersistedSettings(get());
   },
   setQualityTier: (qualityTier) => {
     set({ qualityTier });
   },
   setShowHandGhost: (showHandGhost) => {
     set({ showHandGhost });
+    savePersistedSettings(get());
   },
   setQuality: (qualityLevel, qualityHint) => {
     set({ qualityLevel, qualityHint });
