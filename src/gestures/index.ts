@@ -4,6 +4,7 @@ import { mapCameraPointToNdc, mirrorX } from "../input/mapping";
 import type { GestureLabel } from "../store/handStore";
 import type { HandFrame } from "../tracking/types";
 import { classifyHand } from "./classify";
+import { createClutch } from "./clutch";
 import { GESTURE_CONFIG, type GestureConfig } from "./config";
 import { palmCenter } from "./geometry";
 import { createHandStateMachine } from "./stateMachine";
@@ -14,7 +15,13 @@ export type GestureEngineState = {
   primaryGesture: GestureLabel;
   dwellProgress: number;
   isTwoHand: boolean;
+  clutchEngaged: boolean;
+  clutchProgress: number;
   cursorNdc: [number, number];
+};
+
+export type GestureEngineOptions = {
+  clutchEnabled?: boolean;
 };
 
 export type GestureEngine = {
@@ -22,20 +29,27 @@ export type GestureEngine = {
     frame: HandFrame,
     emit: (event: InputEvent) => void,
   ) => GestureEngineState;
+  setClutchEnabled: (enabled: boolean) => void;
+  forceDisengage: () => void;
   reset: () => void;
 };
 
 /**
  * Pure gesture engine: converts HandFrame landmarks into discrete and continuous
- * InputEvents with One Euro filtering, per-hand hysteresis, dwell, swipe, and two-hand scale/rotate.
+ * InputEvents with One Euro filtering, per-hand hysteresis, optional engage clutch,
+ * dwell, swipe, and two-hand scale/rotate.
  */
 export function createGestureEngine(
   config: GestureConfig = { ...GESTURE_CONFIG },
+  options: GestureEngineOptions = {},
 ): GestureEngine {
   const sm0 = createHandStateMachine(config);
   const sm1 = createHandStateMachine(config);
   const swipe = createSwipeDetector(config);
   const twoHand = createTwoHandTracker();
+  const clutch = createClutch(config);
+
+  let clutchEnabled = options.clutchEnabled ?? false;
 
   const filterTipX = new OneEuroFilter();
   const filterTipY = new OneEuroFilter();
@@ -59,6 +73,8 @@ export function createGestureEngine(
     primaryGesture: "none",
     dwellProgress: 0,
     isTwoHand: false,
+    clutchEngaged: !clutchEnabled,
+    clutchProgress: clutchEnabled ? 0 : 1,
     cursorNdc: [0, 0],
   };
 
@@ -68,24 +84,52 @@ export function createGestureEngine(
     engineState.dwellProgress = 0;
   };
 
-  const reset = (): void => {
-    sm0.reset();
-    sm1.reset();
-    swipe.reset();
-    twoHand.reset();
+  const resetInteractionState = (): void => {
     filterTipX.reset();
     filterTipY.reset();
     filterWristX.reset();
     filterWristY.reset();
-    wasTracking = false;
-    wasGrabbing = false;
+    swipe.reset();
+    twoHand.update(false, 0, 0, 0, 0);
     lastWristX = null;
     lastWristY = null;
     resetDwell();
-    engineState.primaryGesture = "none";
     engineState.isTwoHand = false;
+  };
+
+  const reset = (): void => {
+    sm0.reset();
+    sm1.reset();
+    clutch.reset();
+    resetInteractionState();
+    wasTracking = false;
+    wasGrabbing = false;
+    engineState.primaryGesture = "none";
+    engineState.clutchEngaged = !clutchEnabled;
+    engineState.clutchProgress = clutchEnabled ? 0 : 1;
     engineState.cursorNdc[0] = 0;
     engineState.cursorNdc[1] = 0;
+  };
+
+  const setClutchEnabled = (enabled: boolean): void => {
+    clutchEnabled = enabled;
+    if (!enabled) {
+      clutch.reset();
+      engineState.clutchEngaged = true;
+      engineState.clutchProgress = 1;
+    } else {
+      clutch.reset();
+      engineState.clutchEngaged = false;
+      engineState.clutchProgress = 0;
+    }
+  };
+
+  const forceDisengage = (): void => {
+    if (!clutchEnabled) return;
+    clutch.forceDisengage();
+    resetInteractionState();
+    engineState.clutchEngaged = false;
+    engineState.clutchProgress = 0;
   };
 
   const processFrame = (
@@ -114,25 +158,54 @@ export function createGestureEngine(
           wasGrabbing = false;
           emit({ type: "grab-end", ndc: ndcScratch });
         }
-        filterTipX.reset();
-        filterTipY.reset();
-        filterWristX.reset();
-        filterWristY.reset();
-        swipe.reset();
-        twoHand.update(false, 0, 0, 0, 0);
-        lastWristX = null;
-        lastWristY = null;
-        resetDwell();
+        resetInteractionState();
         emit({ type: "tracking", status: "lost" });
       }
+      if (clutchEnabled) {
+        const c = clutch.update("none", false, 0, 0, frame.timestampMs);
+        engineState.clutchEngaged = c.engaged;
+        engineState.clutchProgress = c.progress;
+      }
       engineState.primaryGesture = "none";
-      engineState.isTwoHand = false;
       return engineState;
     }
 
     if (!wasTracking) {
       wasTracking = true;
       emit({ type: "tracking", status: "found" });
+    }
+
+    const gesture0 = snap0.current;
+    const gesture1 = snap1.current;
+    engineState.primaryGesture = gesture0;
+
+    if (!hand0) {
+      return engineState;
+    }
+
+    if (clutchEnabled) {
+      palmCenter(hand0.landmarks, palmScratch);
+      const c = clutch.update(
+        gesture0,
+        true,
+        mirrorX(palmScratch[0]),
+        palmScratch[1],
+        frame.timestampMs,
+      );
+      engineState.clutchEngaged = c.engaged;
+      engineState.clutchProgress = c.progress;
+
+      if (!c.engaged) {
+        if (wasGrabbing) {
+          wasGrabbing = false;
+          emit({ type: "grab-end", ndc: ndcScratch });
+        }
+        resetInteractionState();
+        return engineState;
+      }
+    } else {
+      engineState.clutchEngaged = true;
+      engineState.clutchProgress = 1;
     }
 
     // Suppress swipe briefly after releasing pinch or fist (relaxing hand drift).
@@ -143,14 +216,6 @@ export function createGestureEngine(
       swipe.suppressUntil(
         frame.timestampMs + config.SWIPE_POST_RELEASE_SUPPRESS_MS,
       );
-    }
-
-    const gesture0 = snap0.current;
-    const gesture1 = snap1.current;
-    engineState.primaryGesture = gesture0;
-
-    if (!hand0) {
-      return engineState;
     }
 
     const tip0 = hand0.landmarks[8];
@@ -166,7 +231,8 @@ export function createGestureEngine(
     engineState.cursorNdc[1] = ndcScratch[1];
 
     // Two-hand pinch takes priority over single-hand grab/rotate.
-    const bothPinching = gesture0 === "pinch" && gesture1 === "pinch" && hand1 !== undefined;
+    const bothPinching =
+      gesture0 === "pinch" && gesture1 === "pinch" && hand1 !== undefined;
     if (bothPinching) {
       const tip1 = hand1.landmarks[8];
       if (tip1) {
@@ -293,5 +359,5 @@ export function createGestureEngine(
     return engineState;
   };
 
-  return { processFrame, reset };
+  return { processFrame, setClutchEnabled, forceDisengage, reset };
 }

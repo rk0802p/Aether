@@ -29,6 +29,18 @@ export const GESTURE_CONFIG = {
   SWIPE_POST_RELEASE_SUPPRESS_MS: 300,
   /** Grace period (ms) to hold state through brief tracking dropouts. */
   TRACKING_LOST_GRACE_MS: 150,
+  /** Hold duration (ms) of a still open palm to engage the gesture clutch. */
+  CLUTCH_ENGAGE_MS: 800,
+  /** Maximum normalized palm movement per frame window allowed while engaging clutch. */
+  CLUTCH_STILL_RADIUS: 0.06,
+  /** Idle duration (ms) with no hand or `none` gesture before auto-disengaging clutch. */
+  CLUTCH_IDLE_MS: 4000,
+  /** Minimum mean luma (0..255) before warning about a dark room. */
+  QUALITY_MIN_LUMA: 60,
+  /** Maximum mean luma (0..255) before warning about washed-out lighting. */
+  QUALITY_MAX_LUMA: 215,
+  /** Minimum luma standard deviation (0..255) before warning about flat contrast. */
+  QUALITY_MIN_STDDEV: 25,
   /** Central camera sub-region [0..1] mapped to the full screen to reduce arm fatigue. */
   ACTIVE_REGION: { x: 0.15, y: 0.15, w: 0.7, h: 0.7 },
 } as const;
@@ -54,6 +66,12 @@ export type GestureConfig = {
   SWIPE_COOLDOWN_MS: number;
   SWIPE_POST_RELEASE_SUPPRESS_MS: number;
   TRACKING_LOST_GRACE_MS: number;
+  CLUTCH_ENGAGE_MS: number;
+  CLUTCH_STILL_RADIUS: number;
+  CLUTCH_IDLE_MS: number;
+  QUALITY_MIN_LUMA: number;
+  QUALITY_MAX_LUMA: number;
+  QUALITY_MIN_STDDEV: number;
   ACTIVE_REGION: ActiveRegion;
 };
 
