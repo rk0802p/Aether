@@ -108,16 +108,16 @@ export function SettingsDrawer({
 
   const glassClass =
     qualityTier === "low"
-      ? "bg-[var(--color-glass-dark)]"
-      : "bg-[var(--color-glass-dark)] backdrop-blur-[18px]";
+      ? "bg-[#0B0D18]/98"
+      : "bg-[#0B0D18]/95 backdrop-blur-[18px]";
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-[#0E1020]/30"
+      className="fixed inset-0 z-40 flex justify-end bg-[#090B16]/35"
       onClick={onClose}
     >
       <aside
-        className={`flex h-full w-80 max-w-[90vw] flex-col justify-between border-l border-[var(--color-hairline)] p-5 text-[var(--color-paper)] ${glassClass}`}
+        className={`flex h-full w-80 max-w-[90vw] flex-col justify-between border-l border-white/12 p-5 text-[var(--color-paper)] shadow-[-20px_0_50px_rgba(0,0,0,0.55)] ${glassClass}`}
         aria-label="Settings"
         role="dialog"
         aria-modal="true"

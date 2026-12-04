@@ -53,19 +53,17 @@ export function MaterialReadout({ raised = false }: { raised?: boolean }) {
 
   const blurClass =
     qualityTier === "low"
-      ? "bg-[var(--color-ink)]/95"
-      : qualityTier === "medium"
-        ? "bg-[var(--color-glass)] backdrop-blur-[8px]"
-        : "bg-[var(--color-glass)] backdrop-blur-[18px]";
+      ? "bg-[#0B0D18]/96"
+      : "bg-[#0B0D18]/92 backdrop-blur-[14px]";
 
   return (
     <aside
       aria-label="Active material telemetry"
-      className={`fixed left-8 z-20 hidden w-56 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] p-3.5 shadow-[var(--shadow-panel)] transition-[bottom] duration-[280ms] ease-[var(--ease-aether)] md:block ${blurClass} ${
+      className={`fixed left-8 z-20 hidden w-56 overflow-hidden rounded-[var(--radius-panel)] border border-white/12 shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[bottom] duration-[280ms] ease-[var(--ease-aether)] md:block ${blurClass} ${
         raised ? "bottom-38" : "bottom-9"
       }`}
     >
-      <div className="mb-2 flex items-center justify-between">
+      <div className="flex items-center justify-between border-b border-white/8 bg-white/[0.04] px-3.5 py-2">
         <span className="font-mono text-[10px] tracking-[0.14em] text-[var(--color-paper-dim)] uppercase">
           --material-{preset.id}
         </span>
@@ -78,6 +76,8 @@ export function MaterialReadout({ raised = false }: { raised?: boolean }) {
           </span>
         )}
       </div>
+
+      <div className="p-3.5">
 
       <dl className="grid grid-cols-[84px_1fr] gap-y-1 font-mono text-[11px] tabular-nums">
         <dt className="text-[var(--color-paper-dim)]">name</dt>
@@ -112,6 +112,7 @@ export function MaterialReadout({ raised = false }: { raised?: boolean }) {
             </span>
           </button>
         ))}
+      </div>
       </div>
     </aside>
   );
