@@ -1,5 +1,6 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { loadCalibration } from "./calibration";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
 import { inputBus } from "./input/inputBus";
@@ -10,13 +11,16 @@ import { handStore, type GestureLabel } from "./store/handStore";
 import { useUiStore } from "./store/uiStore";
 import { startCamera, type CameraSession } from "./tracking/camera";
 import { createHandLandmarker } from "./tracking/handLandmarker";
+import { createQualitySampler } from "./tracking/quality";
 import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "./tracking/types";
+import { CalibrationModal } from "./ui/CalibrationModal";
 import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
+import { SettingsDrawer } from "./ui/SettingsDrawer";
 
 const Scene = lazy(() =>
   import("./scene/Scene").then((m) => ({ default: m.Scene })),
@@ -42,11 +46,27 @@ export function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const handsRef = useRef<TrackedHand[]>([]);
 
-  const gestureConfigRef = useRef(createGestureConfig());
+  const gestureConfigRef = useRef(
+    (() => {
+      const saved = loadCalibration();
+      return createGestureConfig(
+        saved
+          ? { PINCH_ENTER: saved.pinchEnter, PINCH_EXIT: saved.pinchExit }
+          : undefined,
+      );
+    })(),
+  );
   const engineRef = useRef<GestureEngine>(
-    createGestureEngine(gestureConfigRef.current),
+    createGestureEngine(gestureConfigRef.current, {
+      clutchEnabled: useUiStore.getState().clutchEnabled,
+    }),
   );
   const lastGestureRef = useRef<GestureLabel>("none");
+  const lastClutchEngagedRef = useRef<boolean>(false);
+
+  const qualitySamplerRef = useRef<ReturnType<typeof createQualitySampler> | null>(null);
+  const lastQualitySampleMsRef = useRef(0);
+  const poorSinceMsRef = useRef<number | null>(null);
 
   const isRecordingRef = useRef(false);
   const recordedFramesRef = useRef<RecordedFrame[]>([]);
@@ -61,6 +81,8 @@ export function App() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [handDetected, setHandDetected] = useState(false);
+  const [showLostHint, setShowLostHint] = useState(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
@@ -69,6 +91,47 @@ export function App() {
   const materialIndex = useUiStore((state) => state.materialIndex);
   const lightingIndex = useUiStore((state) => state.lightingIndex);
   const trackingStatus = useUiStore((state) => state.trackingStatus);
+  const clutchEnabled = useUiStore((state) => state.clutchEnabled);
+  const clutchEngaged = useUiStore((state) => state.clutchEngaged);
+  const showOverlay = useUiStore((state) => state.showOverlay);
+  const qualityLevel = useUiStore((state) => state.qualityLevel);
+  const qualityHint = useUiStore((state) => state.qualityHint);
+
+  useEffect(() => {
+    engineRef.current.setClutchEnabled(clutchEnabled);
+    handStore.clutchEngaged = !clutchEnabled;
+    lastClutchEngagedRef.current = !clutchEnabled;
+    useUiStore.getState().setClutchEngaged(!clutchEnabled);
+  }, [clutchEnabled]);
+
+  useEffect(() => {
+    const onVisibility = (): void => {
+      if (document.hidden) {
+        engineRef.current.forceDisengage();
+        handStore.clutchEngaged = false;
+        handStore.clutchProgress = 0;
+        lastClutchEngagedRef.current = false;
+        useUiStore.getState().setClutchEngaged(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (trackingStatus !== "ready" || handDetected) {
+      setShowLostHint(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowLostHint(true);
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [trackingStatus, handDetected]);
 
   const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
     handsRef.current = frame.hands;
@@ -77,6 +140,13 @@ export function App() {
     });
 
     handStore.dwellProgress = state.dwellProgress;
+    handStore.clutchEngaged = state.clutchEngaged;
+    handStore.clutchProgress = state.clutchProgress;
+
+    if (state.clutchEngaged !== lastClutchEngagedRef.current) {
+      lastClutchEngagedRef.current = state.clutchEngaged;
+      useUiStore.getState().setClutchEngaged(state.clutchEngaged);
+    }
 
     if (state.primaryGesture !== lastGestureRef.current) {
       lastGestureRef.current = state.primaryGesture;
@@ -84,7 +154,27 @@ export function App() {
     }
 
     if (isLive) {
-      handStore.latencyMs = Math.max(0, performance.now() - frame.timestampMs);
+      const now = performance.now();
+      handStore.latencyMs = Math.max(0, now - frame.timestampMs);
+
+      if (now - lastQualitySampleMsRef.current >= 500 && videoRef.current) {
+        lastQualitySampleMsRef.current = now;
+        qualitySamplerRef.current ??= createQualitySampler();
+        const report = qualitySamplerRef.current(
+          videoRef.current,
+          frame.hands.length > 0,
+        );
+        if (report.level === "poor") {
+          poorSinceMsRef.current ??= now;
+          const showHint = now - poorSinceMsRef.current >= 2000;
+          useUiStore
+            .getState()
+            .setQuality(report.level, showHint ? report.hint : null);
+        } else {
+          poorSinceMsRef.current = null;
+          useUiStore.getState().setQuality(report.level, null);
+        }
+      }
     }
 
     if (isRecordingRef.current) {
@@ -111,9 +201,12 @@ export function App() {
     s.landmarker = null;
     handsRef.current = [];
     handStore.dwellProgress = 0;
+    handStore.clutchProgress = 0;
+    poorSinceMsRef.current = null;
     engineRef.current.reset();
     lastGestureRef.current = "none";
     useUiStore.getState().setCurrentGesture("none");
+    useUiStore.getState().setQuality("good", null);
     useUiStore.getState().setTrackingStatus(nextStatus);
   }, []);
 
@@ -289,6 +382,14 @@ export function App() {
     };
   }, [stopReplay, stopTracking]);
 
+  const applyCalibrationThresholds = useCallback(
+    (pinchEnter: number, pinchExit: number) => {
+      gestureConfigRef.current.PINCH_ENTER = pinchEnter;
+      gestureConfigRef.current.PINCH_EXIT = pinchExit;
+    },
+    [],
+  );
+
   const currentRoom = ROOM_META[roomIndex] ?? ROOM_META[0];
   const activeMaterial = MATERIAL_PRESETS[materialIndex]?.name ?? "";
   const activeLighting = LIGHTING_PRESETS[lightingIndex]?.name ?? "";
@@ -318,7 +419,7 @@ export function App() {
       />
 
       <HandOverlay
-        active={trackingStatus === "ready" || isReplaying}
+        active={showOverlay && (trackingStatus === "ready" || isReplaying)}
         handsRef={handsRef}
       />
 
@@ -343,6 +444,19 @@ export function App() {
               {room.name}
             </button>
           ))}
+          {trackingStatus === "ready" && (
+            <span
+              className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
+                qualityLevel === "good"
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : qualityLevel === "fair"
+                    ? "bg-amber-500/15 text-amber-300"
+                    : "bg-red-500/20 text-red-200"
+              }`}
+            >
+              {qualityLevel}
+            </span>
+          )}
         </div>
         <p className="text-xs text-neutral-400">
           {currentRoom.hint}
@@ -360,16 +474,56 @@ export function App() {
         }}
       />
 
+      <SettingsDrawer
+        onOpenCalibration={() => {
+          setCalibrationOpen(true);
+        }}
+        onResetCalibration={applyCalibrationThresholds}
+        onStopCamera={() => {
+          stopTracking("idle");
+        }}
+      />
+
+      <CalibrationModal
+        open={calibrationOpen}
+        handsRef={handsRef}
+        onApply={applyCalibrationThresholds}
+        onClose={() => {
+          setCalibrationOpen(false);
+        }}
+      />
+
       <GestureHud />
 
       <Onboarding />
 
-      {trackingStatus === "ready" && !handDetected && (
+      {trackingStatus === "ready" && showLostHint && !handDetected && (
         <div
-          className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-neutral-800 bg-neutral-900/80 px-4 py-1.5 text-xs text-neutral-300 backdrop-blur"
+          className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-neutral-800 bg-neutral-900/85 px-4 py-1.5 text-xs text-neutral-300 backdrop-blur"
           role="status"
         >
           Show your hand to the camera
+        </div>
+      )}
+
+      {trackingStatus === "ready" &&
+        clutchEnabled &&
+        !clutchEngaged &&
+        handDetected && (
+          <div
+            className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-cyan-500/30 bg-neutral-900/85 px-4 py-1.5 text-xs text-cyan-200 backdrop-blur"
+            role="status"
+          >
+            Hold an open palm still to engage
+          </div>
+        )}
+
+      {qualityHint && (
+        <div
+          className="pointer-events-none fixed top-36 left-1/2 z-20 -translate-x-1/2 rounded-full border border-amber-500/40 bg-amber-950/80 px-4 py-1.5 text-xs text-amber-200 backdrop-blur"
+          role="status"
+        >
+          {qualityHint}
         </div>
       )}
 

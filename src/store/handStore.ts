@@ -14,6 +14,8 @@ export type HandStore = {
   isGrabbing: boolean;
   isHovering: boolean;
   dwellProgress: number;
+  clutchEngaged: boolean;
+  clutchProgress: number;
   scaleFactor: number;
   rotateRad: number;
   lightPos: [number, number, number];
@@ -33,6 +35,8 @@ export const handStore: HandStore = {
   isGrabbing: false,
   isHovering: false,
   dwellProgress: 0,
+  clutchEngaged: false,
+  clutchProgress: 0,
   scaleFactor: 1,
   rotateRad: 0,
   lightPos: [3, 4, 4],

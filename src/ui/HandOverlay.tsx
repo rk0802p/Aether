@@ -30,7 +30,9 @@ function drawHandSkeletons(
     const lm = hand.landmarks;
 
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(34, 211, 238, 0.75)";
+    ctx.strokeStyle = handStore.clutchEngaged
+      ? "rgba(34, 211, 238, 0.75)"
+      : "rgba(148, 163, 184, 0.35)";
     ctx.beginPath();
     for (let c = 0; c < HAND_CONNECTIONS.length; c++) {
       const pair = HAND_CONNECTIONS[c];
@@ -52,8 +54,32 @@ function drawHandSkeletons(
 
       ctx.beginPath();
       ctx.arc(x, y, isPinchTip ? 5 : 3, 0, Math.PI * 2);
-      ctx.fillStyle = isPinchTip ? "#fbbf24" : "#e0f2fe";
+      ctx.fillStyle = isPinchTip
+        ? "#fbbf24"
+        : handStore.clutchEngaged
+          ? "#e0f2fe"
+          : "rgba(224, 242, 254, 0.45)";
       ctx.fill();
+    }
+
+    if (!handStore.clutchEngaged && handStore.clutchProgress > 0.02 && h === 0) {
+      const wrist = lm[0];
+      const midMcp = lm[9];
+      if (wrist && midMcp) {
+        const px = mirrorX((wrist.x + midMcp.x) * 0.5) * width;
+        const py = (wrist.y + midMcp.y) * 0.5 * height;
+        ctx.beginPath();
+        ctx.arc(
+          px,
+          py,
+          28,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * handStore.clutchProgress,
+        );
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#22d3ee";
+        ctx.stroke();
+      }
     }
   }
 }

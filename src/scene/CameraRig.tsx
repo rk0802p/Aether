@@ -33,8 +33,14 @@ export function CameraRig() {
   }, []);
 
   useFrame((_, delta) => {
-    const roomX = useUiStore.getState().roomIndex * ROOM_SPACING;
-    const reduced = reducedMotionRef.current;
+    const ui = useUiStore.getState();
+    const roomX = ui.roomIndex * ROOM_SPACING;
+    const reduced =
+      ui.reducedMotionOverride === "on"
+        ? true
+        : ui.reducedMotionOverride === "off"
+          ? false
+          : reducedMotionRef.current;
 
     const parallaxX = reduced ? 0 : handStore.cursorNdc[0] * 0.35;
     const parallaxY = reduced ? 0 : handStore.cursorNdc[1] * 0.2;
