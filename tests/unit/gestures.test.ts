@@ -61,6 +61,19 @@ describe("gesture fixtures & engine", () => {
     expect(events.some((e) => e.type === "room-change")).toBe(false);
   });
 
+  it("detects mirrored Left-hand point identically to Right-hand point", () => {
+    const mirroredLeft = (pointNormalFixture as FixtureFrame[]).map((f) => ({
+      ...f,
+      hands: f.hands.map((h) => ({
+        handedness: "Left" as const,
+        landmarks: h.landmarks.map(([x = 0, y = 0, z = 0]) => [1 - x, y, z]),
+      })),
+    }));
+    const { events, finalGesture } = runFixture(mirroredLeft);
+    expect(finalGesture).toBe("point");
+    expect(events.some((e) => e.type === "select")).toBe(true);
+  });
+
   it("detects pinch and emits grab-start and grab-move", () => {
     const { events, finalGesture } = runFixture(pinchNormalFixture as FixtureFrame[]);
     expect(finalGesture).toBe("pinch");
