@@ -1,70 +1,82 @@
-import type { TrackingStatus } from "../store/uiStore";
+import { useUiStore } from "../store/uiStore";
 
 export type PermissionGateProps = {
-  status: TrackingStatus;
-  errorMessage: string | null;
+  open: boolean;
   onStartCamera: () => void;
-  onStopCamera: () => void;
+  onUseMouse: () => void;
 };
 
 /**
- * Camera permission and lifecycle controls. Always communicates on-device privacy
- * and preserves the mouse/touch fallback regardless of camera state.
+ * Centred first-run welcome card over the Indigo hour sky.
+ * Collapses into the top-right CameraChip once the user chooses camera or mouse/touch.
  */
 export function PermissionGate({
-  status,
-  errorMessage,
+  open,
   onStartCamera,
-  onStopCamera,
+  onUseMouse,
 }: PermissionGateProps) {
+  const qualityTier = useUiStore((state) => state.qualityTier);
+
+  if (!open) return null;
+
+  const glassClass =
+    qualityTier === "low"
+      ? "bg-[var(--color-glass-dark)]"
+      : qualityTier === "medium"
+        ? "bg-[var(--color-glass)] backdrop-blur-sm"
+        : "bg-[var(--color-glass)] backdrop-blur-[18px]";
+
   return (
     <div
-      className="fixed top-6 right-6 z-20 flex max-w-xs flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900/85 p-4 text-sm text-neutral-200 shadow-lg backdrop-blur"
-      role="region"
-      aria-label="Camera tracking controls"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#0E1020]/35 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="welcome-heading"
     >
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium tracking-wider text-neutral-400 uppercase">
-          Hand Tracking
-        </span>
-        {status === "ready" ? (
-          <button
-            type="button"
-            onClick={onStopCamera}
-            aria-label="Stop camera"
-            className="rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-medium text-red-200 transition hover:bg-red-500/25 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none"
+      <div
+        className={`w-full max-w-md space-y-5 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] p-6 text-center text-[var(--color-paper)] ${glassClass}`}
+      >
+        <div className="space-y-2">
+          <p className="font-mono text-[11px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+            01 · Spatial Showcase
+          </p>
+          <h1
+            id="welcome-heading"
+            className="text-[28px] leading-[1.1] font-semibold tracking-tight"
           >
-            Stop camera
-          </button>
-        ) : (
+            Lift your hand.
+          </h1>
+          <p className="text-sm leading-relaxed text-[var(--color-paper-dim)]">
+            Control a 3D product with your webcam. Video never leaves your device.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
           <button
             type="button"
             onClick={onStartCamera}
-            disabled={status === "requesting"}
             aria-label="Enable camera hand tracking"
-            className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-xs font-medium text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none"
+            className="min-h-[44px] rounded-full bg-[var(--color-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--color-ink)] transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
           >
-            {status === "requesting" ? "Starting..." : "Enable camera"}
+            Enable camera
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={onUseMouse}
+            className="min-h-[44px] rounded-full border border-[var(--color-hairline)] bg-white/5 px-5 py-2.5 text-xs font-medium text-[var(--color-paper)] transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
+          >
+            Use mouse or touch instead
+          </button>
+        </div>
 
-      {status === "idle" && (
-        <p className="text-xs text-neutral-400">
-          Video never leaves your device. Mouse and touch fallback is always active.
-        </p>
-      )}
-      {status === "ready" && (
-        <p className="text-xs text-emerald-300/90">
-          Tracking on-device. Show your hand to see the skeleton overlay.
-        </p>
-      )}
-      {(status === "denied" || status === "unavailable" || status === "lost") && (
-        <p className="text-xs text-amber-300/90">
-          {errorMessage ??
-            "Camera unavailable. Using mouse/touch fallback."}
-        </p>
-      )}
+        <div className="flex items-center justify-center gap-4 pt-1 font-mono text-[10px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+          <span>On-device</span>
+          <span aria-hidden="true">·</span>
+          <span>No uploads</span>
+          <span aria-hidden="true">·</span>
+          <span>No account</span>
+        </div>
+      </div>
     </div>
   );
 }

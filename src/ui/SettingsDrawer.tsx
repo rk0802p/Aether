@@ -1,6 +1,7 @@
+import { useEffect, useRef } from "react";
 import { clearCalibration } from "../calibration";
 import { GESTURE_CONFIG } from "../gestures/config";
-import { useUiStore, type ReducedMotionOverride } from "../store/uiStore";
+import { useUiStore } from "../store/uiStore";
 
 export type SettingsDrawerProps = {
   open: boolean;
@@ -10,9 +11,45 @@ export type SettingsDrawerProps = {
   onStopCamera: () => void;
 };
 
+function SwitchRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-[44px] items-center justify-between gap-3">
+      <span className="text-xs text-[var(--color-paper)]">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => {
+          onChange(!checked);
+        }}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-[var(--color-hairline)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none ${
+          checked ? "bg-[var(--color-accent)]" : "bg-white/10"
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 rounded-full transition-transform ${
+            checked
+              ? "translate-x-5.5 bg-[var(--color-ink)]"
+              : "translate-x-1 bg-[var(--color-paper)]"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
 /**
- * Compact settings popover for reliability preferences:
- * clutch mode, hand overlay visibility, reduced motion override, and recalibration.
+ * Right-side glass slide-over drawer with Tracking, Display, and Audio sections,
+ * accessible switches, Escape-to-close, and initial focus management.
  */
 export function SettingsDrawer({
   open,
@@ -21,17 +58,23 @@ export function SettingsDrawer({
   onResetCalibration,
   onStopCamera,
 }: SettingsDrawerProps) {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
+  const aimAssistEnabled = useUiStore((state) => state.aimAssistEnabled);
+  const lookaheadMs = useUiStore((state) => state.lookaheadMs);
   const showOverlay = useUiStore((state) => state.showOverlay);
   const showHandGhost = useUiStore((state) => state.showHandGhost);
   const soundEnabled = useUiStore((state) => state.soundEnabled);
   const reducedMotionOverride = useUiStore(
     (state) => state.reducedMotionOverride,
   );
+  const qualityTier = useUiStore((state) => state.qualityTier);
 
   const setClutchEnabled = useUiStore((state) => state.setClutchEnabled);
+  const setAimAssistEnabled = useUiStore((state) => state.setAimAssistEnabled);
+  const setLookaheadMs = useUiStore((state) => state.setLookaheadMs);
   const setShowOverlay = useUiStore((state) => state.setShowOverlay);
   const setShowHandGhost = useUiStore((state) => state.setShowHandGhost);
   const setSoundEnabled = useUiStore((state) => state.setSoundEnabled);
@@ -39,130 +82,188 @@ export function SettingsDrawer({
     (state) => state.setReducedMotionOverride,
   );
 
+  useEffect(() => {
+    if (!open) return;
+    closeBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
+  const glassClass =
+    qualityTier === "low"
+      ? "bg-[var(--color-glass-dark)]"
+      : "bg-[var(--color-glass-dark)] backdrop-blur-[18px]";
+
   return (
-    <div className="fixed top-20 right-5 z-30 sm:right-9">
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-[#0E1020]/30"
+      onClick={onClose}
+    >
       <aside
-        className="w-72 space-y-3 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass-dark)] p-4 text-xs text-[var(--color-paper)] shadow-2xl backdrop-blur-[18px]"
+        className={`flex h-full w-80 max-w-[90vw] flex-col justify-between border-l border-[var(--color-hairline)] p-5 text-[var(--color-paper)] ${glassClass}`}
         aria-label="Settings"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
       >
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
-            Settings
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded px-1.5 py-0.5 text-[var(--color-paper-dim)] hover:bg-white/10 hover:text-[var(--color-paper)]"
-          >
-            Close
-          </button>
-        </div>
+        <div className="space-y-6 overflow-y-auto pr-1">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Settings</h2>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close settings"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-hairline)] text-[var(--color-paper-dim)] hover:bg-white/10 hover:text-[var(--color-paper)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
+            >
+              ✕
+            </button>
+          </div>
 
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-neutral-300">Engage clutch (palm hold)</span>
-            <input
-              type="checkbox"
+          {/* Tracking */}
+          <section className="space-y-2">
+            <h3 className="font-mono text-[11px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+              Tracking
+            </h3>
+            <SwitchRow
+              label="Engage clutch (palm hold)"
               checked={clutchEnabled}
-              onChange={(e) => {
-                setClutchEnabled(e.target.checked);
-              }}
-              className="accent-cyan-400"
+              onChange={setClutchEnabled}
             />
-          </label>
-
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-neutral-300">Show hand skeleton</span>
-            <input
-              type="checkbox"
-              checked={showOverlay}
-              onChange={(e) => {
-                setShowOverlay(e.target.checked);
-              }}
-              className="accent-cyan-400"
+            <SwitchRow
+              label="Aim assist"
+              checked={aimAssistEnabled}
+              onChange={setAimAssistEnabled}
             />
-          </label>
-
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-neutral-300">3D hand ghost</span>
-            <input
-              type="checkbox"
-              checked={showHandGhost}
-              onChange={(e) => {
-                setShowHandGhost(e.target.checked);
-              }}
-              className="accent-cyan-400"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-neutral-300">Sound effects</span>
-            <input
-              type="checkbox"
-              checked={soundEnabled}
-              onChange={(e) => {
-                setSoundEnabled(e.target.checked);
-              }}
-              className="accent-cyan-400"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-neutral-300">Reduced motion</span>
-            <select
-              value={reducedMotionOverride}
-              onChange={(e) => {
-                setReducedMotionOverride(
-                  e.target.value as ReducedMotionOverride,
-                );
-              }}
-              className="rounded border border-neutral-700 bg-neutral-800 px-2 py-1 text-neutral-200"
-            >
-              <option value="auto">System</option>
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-          </label>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              disabled={trackingStatus !== "ready"}
-              onClick={() => {
-                onClose();
-                onOpenCalibration();
-              }}
-              className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Recalibrate pinch
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearCalibration();
-                onResetCalibration(
-                  GESTURE_CONFIG.PINCH_ENTER,
-                  GESTURE_CONFIG.PINCH_EXIT,
-                );
-              }}
-              className="rounded-lg border border-neutral-700 bg-neutral-800 px-2.5 py-1 font-medium text-neutral-300 hover:bg-neutral-700"
-            >
-              Reset defaults
-            </button>
-            {trackingStatus === "ready" && (
+            <label className="block space-y-1.5 py-1">
+              <div className="flex justify-between text-xs">
+                <span>Responsiveness (lookahead)</span>
+                <span className="font-mono text-[11px] text-[var(--color-paper-dim)] tabular-nums">
+                  {lookaheadMs} ms
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={60}
+                step={5}
+                value={lookaheadMs}
+                onChange={(e) => {
+                  setLookaheadMs(Number(e.target.value));
+                }}
+                className="w-full accent-[var(--color-accent)]"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                disabled={trackingStatus !== "ready"}
+                onClick={() => {
+                  onClose();
+                  onOpenCalibration();
+                }}
+                className="min-h-[36px] rounded-lg border border-[var(--color-hairline)] bg-white/10 px-3 py-1 text-xs font-medium text-[var(--color-paper)] hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
+              >
+                Recalibrate pinch
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  onStopCamera();
-                  onClose();
+                  clearCalibration();
+                  onResetCalibration(
+                    GESTURE_CONFIG.PINCH_ENTER,
+                    GESTURE_CONFIG.PINCH_EXIT,
+                  );
                 }}
-                className="rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1 font-medium text-red-200 hover:bg-red-500/25"
+                className="min-h-[36px] rounded-lg border border-[var(--color-hairline)] px-3 py-1 text-xs text-[var(--color-paper-dim)] hover:bg-white/10 hover:text-[var(--color-paper)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none"
               >
-                Stop camera
+                Reset defaults
               </button>
-            )}
+            </div>
+          </section>
+
+          {/* Display */}
+          <section className="space-y-2 border-t border-[var(--color-hairline)] pt-4">
+            <h3 className="font-mono text-[11px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+              Display
+            </h3>
+            <SwitchRow
+              label="Hand skeleton overlay"
+              checked={showOverlay}
+              onChange={setShowOverlay}
+            />
+            <SwitchRow
+              label="3D hand ghost"
+              checked={showHandGhost}
+              onChange={setShowHandGhost}
+            />
+            <div className="space-y-1.5 pt-1">
+              <span className="text-xs">Reduced motion</span>
+              <div
+                className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--color-hairline)] p-1"
+                role="radiogroup"
+                aria-label="Reduced motion"
+              >
+                {(["auto", "on", "off"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={reducedMotionOverride === mode}
+                    onClick={() => {
+                      setReducedMotionOverride(mode);
+                    }}
+                    className={`rounded-md py-1 font-mono text-[11px] uppercase transition-colors ${
+                      reducedMotionOverride === mode
+                        ? "bg-[var(--color-accent)] font-semibold text-[var(--color-ink)]"
+                        : "text-[var(--color-paper-dim)] hover:text-[var(--color-paper)]"
+                    }`}
+                  >
+                    {mode === "auto" ? "System" : mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Audio */}
+          <section className="space-y-2 border-t border-[var(--color-hairline)] pt-4">
+            <h3 className="font-mono text-[11px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+              Audio
+            </h3>
+            <SwitchRow
+              label="Sound effects"
+              checked={soundEnabled}
+              onChange={setSoundEnabled}
+            />
+          </section>
+        </div>
+
+        {trackingStatus === "ready" && (
+          <div className="border-t border-[var(--color-hairline)] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                onStopCamera();
+                onClose();
+              }}
+              className="min-h-[44px] w-full rounded-[12px] border border-[var(--color-rose)]/40 bg-[var(--color-rose)]/15 px-3 py-2 text-xs font-semibold text-[var(--color-rose)] transition-colors hover:bg-[var(--color-rose)]/25 focus-visible:ring-2 focus-visible:ring-[var(--color-rose)] focus-visible:outline-none"
+            >
+              Stop camera
+            </button>
           </div>
+        )}
       </aside>
     </div>
   );

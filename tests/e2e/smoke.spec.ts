@@ -7,6 +7,10 @@ test.describe("Aether smoke test", () => {
     test.setTimeout(60_000);
     await page.goto("/");
 
+    // Welcome card renders on first load; choose mouse/touch to enter showcase
+    await expect(page.getByRole("heading", { name: "Lift your hand." })).toBeVisible();
+    await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+
     // Room navigation & 3D canvas render
     await expect(page.getByRole("navigation", { name: "Rooms" })).toBeVisible();
     await expect(page.getByRole("img", { name: /Interactive 3D product showcase/i })).toBeVisible();
@@ -17,15 +21,15 @@ test.describe("Aether smoke test", () => {
     await onboarding.getByRole("button", { name: "Skip" }).click();
     await expect(onboarding).toBeHidden();
 
-    // Keyboard arrow navigation switches rooms
+    // Keyboard arrow navigation switches rooms & updates HintBar
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByText(/Point \+ dwell or click a swatch/i)).toBeVisible();
+    await expect(page.getByText("select swatch")).toBeVisible();
 
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByText(/Pinch-drag the light orb/i)).toBeVisible();
+    await expect(page.getByText("light orb")).toBeVisible();
 
     await page.keyboard.press("ArrowLeft");
-    await expect(page.getByText(/Point \+ dwell or click a swatch/i)).toBeVisible();
+    await expect(page.getByText("select swatch")).toBeVisible();
 
     // Debug panel toggles with D
     await page.keyboard.press("d");
@@ -33,7 +37,7 @@ test.describe("Aether smoke test", () => {
     await page.keyboard.press("d");
     await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeHidden();
 
-    // Fake camera permission flow starts and stops cleanly
+    // Fake camera permission flow starts and stops cleanly via CameraChip
     await page.getByRole("button", { name: "Enable camera hand tracking" }).click();
     const stopBtn = page.getByRole("button", { name: "Stop camera" });
     await expect(stopBtn).toBeVisible({ timeout: 30_000 });

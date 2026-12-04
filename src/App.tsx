@@ -13,7 +13,6 @@ import {
   startClipRecording,
   type ClipRecorderHandle,
 } from "./recorder/clipRecorder";
-import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./scene/presets";
 import { handStore, type GestureLabel } from "./store/handStore";
 import { useUiStore } from "./store/uiStore";
 import { startCamera, type CameraSession } from "./tracking/camera";
@@ -29,7 +28,9 @@ import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
 import { Frame } from "./ui/Frame";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
+import { HintBar } from "./ui/HintBar";
 import { Onboarding } from "./ui/Onboarding";
+import { PermissionGate } from "./ui/PermissionGate";
 import { RoomIndicator } from "./ui/RoomIndicator";
 import { RoomTabs } from "./ui/RoomTabs";
 import { SettingsDrawer } from "./ui/SettingsDrawer";
@@ -40,21 +41,6 @@ const Scene = lazy(() =>
 const BenchmarkPage = lazy(() =>
   import("./ui/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })),
 );
-
-const ROOM_META = [
-  {
-    name: "Showroom",
-    hint: "Fist to orbit · Pinch to move · Two-hand pinch / wheel to scale · Swipe or ←/→ for rooms",
-  },
-  {
-    name: "Materials",
-    hint: "Point + dwell or click a swatch to change finish · Swipe or ←/→ for rooms",
-  },
-  {
-    name: "Studio",
-    hint: "Pinch-drag the light orb · Dwell or click a lighting preset · Swipe or ←/→ for rooms",
-  },
-] as const;
 
 export function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -99,6 +85,7 @@ export function App() {
   const [showLostHint, setShowLostHint] = useState(false);
   const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
@@ -110,9 +97,6 @@ export function App() {
   const clipRecorderRef = useRef<ClipRecorderHandle | null>(null);
   const clipSupported = pickSupportedMimeType() !== null;
 
-  const roomIndex = useUiStore((state) => state.roomIndex);
-  const materialIndex = useUiStore((state) => state.materialIndex);
-  const lightingIndex = useUiStore((state) => state.lightingIndex);
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const clutchEngaged = useUiStore((state) => state.clutchEngaged);
@@ -499,10 +483,6 @@ export function App() {
     );
   }, [clipRecording, clipUrl]);
 
-  const currentRoom = ROOM_META[roomIndex] ?? ROOM_META[0];
-  const activeMaterial = MATERIAL_PRESETS[materialIndex]?.name ?? "";
-  const activeLighting = LIGHTING_PRESETS[lightingIndex]?.name ?? "";
-
   if (isBenchRoute) {
     return (
       <Suspense
@@ -553,21 +533,25 @@ export function App() {
       <RoomTabs />
       <RoomIndicator />
 
-      <p
-        aria-live="polite"
-        className="pointer-events-none fixed top-[74px] left-1/2 z-20 hidden -translate-x-1/2 font-mono text-[11px] text-[var(--color-paper-dim)] sm:top-[92px] md:block"
-      >
-        {currentRoom.hint}
-        {roomIndex === 1 && activeMaterial ? ` · ${activeMaterial}` : ""}
-        {roomIndex === 2 && activeLighting ? ` · ${activeLighting}` : ""}
-      </p>
+      {!welcomeOpen && (
+        <CameraChip
+          status={trackingStatus}
+          errorMessage={errorMessage}
+          onStartCamera={handleStartCamera}
+          onStopCamera={() => {
+            stopTracking("idle");
+          }}
+        />
+      )}
 
-      <CameraChip
-        status={trackingStatus}
-        errorMessage={errorMessage}
-        onStartCamera={handleStartCamera}
-        onStopCamera={() => {
-          stopTracking("idle");
+      <PermissionGate
+        open={welcomeOpen}
+        onStartCamera={() => {
+          setWelcomeOpen(false);
+          handleStartCamera();
+        }}
+        onUseMouse={() => {
+          setWelcomeOpen(false);
         }}
       />
 
@@ -607,6 +591,7 @@ export function App() {
         }}
       />
 
+      <HintBar />
       <GestureHud />
 
       <Onboarding />
