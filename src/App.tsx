@@ -1,12 +1,13 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
-import { inputBus, type InputEvent } from "./input/inputBus";
+import { inputBus } from "./input/inputBus";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
+import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./scene/presets";
 import { handStore, type GestureLabel } from "./store/handStore";
-import { ROOM_COUNT, useUiStore } from "./store/uiStore";
+import { useUiStore } from "./store/uiStore";
 import { startCamera, type CameraSession } from "./tracking/camera";
 import { createHandLandmarker } from "./tracking/handLandmarker";
 import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
@@ -16,32 +17,28 @@ import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { PermissionGate } from "./ui/PermissionGate";
 
-const ROOM_NAMES = ["Showroom", "Materials", "Studio"] as const;
+const Scene = lazy(() =>
+  import("./scene/Scene").then((m) => ({ default: m.Scene })),
+);
 
-function formatEvent(event: InputEvent): string {
-  switch (event.type) {
-    case "hover":
-    case "select":
-    case "grab-start":
-    case "grab-move":
-    case "grab-end":
-      return `${event.type} [${event.ndc[0].toFixed(3)}, ${event.ndc[1].toFixed(3)}]`;
-    case "rotate":
-      return `rotate dx=${event.dx.toFixed(4)} dy=${event.dy.toFixed(4)}`;
-    case "scale":
-      return `scale factor=${event.factor.toFixed(3)} rot=${event.rotateRad.toFixed(3)}`;
-    case "room-change":
-      return `room-change direction=${String(event.direction)}`;
-    case "tracking":
-      return `tracking status=${event.status}`;
-  }
-}
+const ROOM_META = [
+  {
+    name: "Showroom",
+    hint: "Fist to orbit · Pinch to move · Two-hand pinch / wheel to scale · Swipe or ←/→ for rooms",
+  },
+  {
+    name: "Materials",
+    hint: "Point + dwell or click a swatch to change finish · Swipe or ←/→ for rooms",
+  },
+  {
+    name: "Studio",
+    hint: "Pinch-drag the light orb · Dwell or click a lighting preset · Swipe or ←/→ for rooms",
+  },
+] as const;
 
 export function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const dotRef = useRef<HTMLDivElement | null>(null);
-  const eventTextRef = useRef<HTMLParagraphElement | null>(null);
   const handsRef = useRef<TrackedHand[]>([]);
 
   const gestureConfigRef = useRef(createGestureConfig());
@@ -67,6 +64,8 @@ export function App() {
   const [recordedCount, setRecordedCount] = useState(0);
 
   const roomIndex = useUiStore((state) => state.roomIndex);
+  const materialIndex = useUiStore((state) => state.materialIndex);
+  const lightingIndex = useUiStore((state) => state.lightingIndex);
   const trackingStatus = useUiStore((state) => state.trackingStatus);
 
   const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
@@ -74,6 +73,8 @@ export function App() {
     const state = engineRef.current.processFrame(frame, (event) => {
       inputBus.emit(event);
     });
+
+    handStore.dwellProgress = state.dwellProgress;
 
     if (state.primaryGesture !== lastGestureRef.current) {
       lastGestureRef.current = state.primaryGesture;
@@ -107,6 +108,7 @@ export function App() {
     s.landmarker?.close();
     s.landmarker = null;
     handsRef.current = [];
+    handStore.dwellProgress = 0;
     engineRef.current.reset();
     lastGestureRef.current = "none";
     useUiStore.getState().setCurrentGesture("none");
@@ -119,6 +121,7 @@ export function App() {
       replayTimerRef.current = null;
     }
     handsRef.current = [];
+    handStore.dwellProgress = 0;
     engineRef.current.reset();
     lastGestureRef.current = "none";
     useUiStore.getState().setCurrentGesture("none");
@@ -245,39 +248,23 @@ export function App() {
     const stage = stageRef.current;
     if (!stage) return;
 
-    const updateDot = (ndc: [number, number]): void => {
-      handStore.cursorNdc[0] = ndc[0];
-      handStore.cursorNdc[1] = ndc[1];
-      const dot = dotRef.current;
-      if (!dot) return;
-      const xPct = (ndc[0] + 1) * 50;
-      const yPct = (1 - ndc[1]) * 50;
-      dot.style.left = `${xPct.toFixed(2)}%`;
-      dot.style.top = `${yPct.toFixed(2)}%`;
-    };
-
     const unsubscribeBus = inputBus.subscribe((event) => {
-      if (eventTextRef.current) {
-        eventTextRef.current.textContent = formatEvent(event);
-      }
-
       switch (event.type) {
         case "hover":
         case "select":
         case "grab-move":
-          updateDot(event.ndc);
+          handStore.cursorNdc[0] = event.ndc[0];
+          handStore.cursorNdc[1] = event.ndc[1];
           break;
         case "grab-start":
           handStore.isGrabbing = true;
-          updateDot(event.ndc);
-          dotRef.current?.classList.add("scale-75", "bg-amber-400");
-          dotRef.current?.classList.remove("bg-cyan-400");
+          handStore.cursorNdc[0] = event.ndc[0];
+          handStore.cursorNdc[1] = event.ndc[1];
           break;
         case "grab-end":
           handStore.isGrabbing = false;
-          updateDot(event.ndc);
-          dotRef.current?.classList.remove("scale-75", "bg-amber-400");
-          dotRef.current?.classList.add("bg-cyan-400");
+          handStore.cursorNdc[0] = event.ndc[0];
+          handStore.cursorNdc[1] = event.ndc[1];
           break;
         case "room-change":
           useUiStore.getState().stepRoom(event.direction);
@@ -297,12 +284,26 @@ export function App() {
     };
   }, [stopReplay, stopTracking]);
 
+  const currentRoom = ROOM_META[roomIndex] ?? ROOM_META[0];
+  const activeMaterial = MATERIAL_PRESETS[materialIndex]?.name ?? "";
+  const activeLighting = LIGHTING_PRESETS[lightingIndex]?.name ?? "";
+
   return (
     <div
       ref={stageRef}
       className="relative h-screen w-screen overflow-hidden bg-neutral-950 text-neutral-100 select-none"
-      aria-label="Aether spatial input stage"
+      aria-label="Aether spatial showcase"
     >
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-0 flex items-center justify-center bg-neutral-950 text-xs tracking-wider text-neutral-500 uppercase">
+            Loading 3D Showcase...
+          </div>
+        }
+      >
+        <Scene />
+      </Suspense>
+
       <video
         ref={videoRef}
         className="pointer-events-none fixed bottom-6 left-6 z-10 h-28 w-36 -scale-x-100 rounded-lg border border-neutral-800 object-cover opacity-70"
@@ -316,20 +317,34 @@ export function App() {
         handsRef={handsRef}
       />
 
-      <div className="pointer-events-none fixed top-6 left-6 z-20 space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-3 text-xs tracking-wider text-neutral-400 uppercase">
-          <span>Aether</span>
-          <span className="text-neutral-600">|</span>
-          <span>
-            Room {roomIndex + 1}/{ROOM_COUNT}: {ROOM_NAMES[roomIndex]}
+      <header className="fixed top-6 left-6 z-20 max-w-lg space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-semibold tracking-wider text-neutral-300 uppercase">
+            Aether
           </span>
-          <span className="text-neutral-600">|</span>
-          <span>Tracking: {trackingStatus}</span>
+          {ROOM_META.map((room, idx) => (
+            <button
+              key={room.name}
+              type="button"
+              onClick={() => {
+                useUiStore.getState().setRoomIndex(idx);
+              }}
+              className={`rounded-md px-2.5 py-0.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none ${
+                roomIndex === idx
+                  ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/40"
+                  : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+              }`}
+            >
+              {room.name}
+            </button>
+          ))}
         </div>
-        <p ref={eventTextRef} className="font-mono text-sm text-cyan-300">
-          Move, click, drag, wheel, ArrowLeft/ArrowRight, or enable camera
+        <p className="text-xs text-neutral-400">
+          {currentRoom.hint}
+          {roomIndex === 1 && activeMaterial ? ` · ${activeMaterial}` : ""}
+          {roomIndex === 2 && activeLighting ? ` · ${activeLighting}` : ""}
         </p>
-      </div>
+      </header>
 
       <PermissionGate
         status={trackingStatus}
@@ -351,11 +366,6 @@ export function App() {
         onExportRecording={handleExportRecording}
         onReplayFile={handleReplayFile}
         onStopReplay={stopReplay}
-      />
-
-      <div
-        ref={dotRef}
-        className="pointer-events-none absolute top-1/2 left-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.8)] transition-transform duration-75"
       />
     </div>
   );
