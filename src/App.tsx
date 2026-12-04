@@ -15,6 +15,7 @@ import type { HandFrame, TrackedHand } from "./tracking/types";
 import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
+import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
 
 const Scene = lazy(() =>
@@ -59,6 +60,7 @@ export function App() {
   }>({ camera: null, landmarker: null, loop: null, cancelled: false });
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [handDetected, setHandDetected] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
@@ -269,6 +271,9 @@ export function App() {
         case "room-change":
           useUiStore.getState().stepRoom(event.direction);
           break;
+        case "tracking":
+          setHandDetected(event.status === "found");
+          break;
         default:
           break;
       }
@@ -356,6 +361,17 @@ export function App() {
       />
 
       <GestureHud />
+
+      <Onboarding />
+
+      {trackingStatus === "ready" && !handDetected && (
+        <div
+          className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-neutral-800 bg-neutral-900/80 px-4 py-1.5 text-xs text-neutral-300 backdrop-blur"
+          role="status"
+        >
+          Show your hand to the camera
+        </div>
+      )}
 
       <DebugPanel
         config={gestureConfigRef.current}
