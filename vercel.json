@@ -4,9 +4,21 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/((?!assets/|wasm/|models/|draco/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self)"
+        }
+      ]
+    },
     {
       "source": "/(wasm|models|assets|draco)/(.*)",
       "headers": [
