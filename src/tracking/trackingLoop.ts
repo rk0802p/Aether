@@ -1,9 +1,24 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
+import type { QualityTier } from "../lib/adaptiveQuality";
 import { handStore } from "../store/handStore";
+import { useUiStore } from "../store/uiStore";
 import type { HandFrame, Handedness, Landmark, TrackedHand } from "./types";
 
 const MAX_HANDS = 2;
 const LANDMARKS_PER_HAND = 21;
+
+export function getTargetInferenceIntervalMs(
+  qualityTier: QualityTier,
+  avgInferenceMs: number,
+): number {
+  if (qualityTier === "low" || avgInferenceMs > 28) {
+    return 1000 / 15;
+  }
+  if (qualityTier === "medium" || avgInferenceMs > 18) {
+    return 1000 / 20;
+  }
+  return 1000 / 30;
+}
 
 type VideoWithRVFC = HTMLVideoElement & {
   requestVideoFrameCallback?: (
@@ -62,22 +77,36 @@ export function startTrackingLoop(
   let handleId: number | null = null;
   let lastTimestampMs = 0;
   let lastVideoTime = -1;
+  let lastInferenceMs = 0;
+  let emaInferenceMs = 0;
 
   const processFrame = (): void => {
     if (stopped) return;
 
     if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       const currentVideoTime = video.currentTime;
-      // Avoid duplicate inference on the exact same video frame when using rAF fallback.
-      if (useRVFC || currentVideoTime !== lastVideoTime) {
+      const now = performance.now();
+      const targetIntervalMs = getTargetInferenceIntervalMs(
+        useUiStore.getState().qualityTier,
+        emaInferenceMs,
+      );
+      // Avoid duplicate inference on the same video frame and throttle to 30/20/15 Hz under load.
+      if (
+        (useRVFC || currentVideoTime !== lastVideoTime) &&
+        now - lastInferenceMs >= targetIntervalMs
+      ) {
         lastVideoTime = currentVideoTime;
-        const now = performance.now();
+        lastInferenceMs = now;
         const ts = now > lastTimestampMs ? now : lastTimestampMs + 1;
         lastTimestampMs = ts;
 
         const t0 = performance.now();
         const result = landmarker.detectForVideo(video, ts);
         const inferenceMs = performance.now() - t0;
+        emaInferenceMs =
+          emaInferenceMs === 0
+            ? inferenceMs
+            : emaInferenceMs * 0.8 + inferenceMs * 0.2;
 
         frame.timestampMs = ts;
         frame.inferenceMs = inferenceMs;

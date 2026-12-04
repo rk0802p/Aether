@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scoreImageQuality } from "../../src/tracking/quality";
+import { getTargetInferenceIntervalMs } from "../../src/tracking/trackingLoop";
 
 describe("scoreImageQuality", () => {
   it("flags dark frames as poor with a lighting hint", () => {
@@ -30,5 +31,15 @@ describe("scoreImageQuality", () => {
     const res = scoreImageQuality(130, 48, true);
     expect(res.level).toBe("good");
     expect(res.hint).toBeNull();
+  });
+});
+
+describe("getTargetInferenceIntervalMs", () => {
+  it("steps inference rate from 30 Hz down to 20 Hz and 15 Hz under load", () => {
+    expect(getTargetInferenceIntervalMs("high", 8)).toBeCloseTo(1000 / 30);
+    expect(getTargetInferenceIntervalMs("medium", 8)).toBeCloseTo(1000 / 20);
+    expect(getTargetInferenceIntervalMs("high", 22)).toBeCloseTo(1000 / 20);
+    expect(getTargetInferenceIntervalMs("low", 8)).toBeCloseTo(1000 / 15);
+    expect(getTargetInferenceIntervalMs("high", 32)).toBeCloseTo(1000 / 15);
   });
 });
