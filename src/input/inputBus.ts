@@ -4,6 +4,7 @@ export type InputEvent =
   | { type: "grab-start" | "grab-move" | "grab-end"; ndc: [number, number] }
   | { type: "rotate"; dx: number; dy: number }
   | { type: "scale"; factor: number; rotateRad: number }
+  | { type: "reset-view" }
   | { type: "room-change"; direction: -1 | 1 }
   | { type: "tracking"; status: "found" | "lost" };
 

@@ -201,6 +201,13 @@ export function attachMouseFallback(
       bus.emit({ type: "room-change", direction: -1 });
     } else if (e.key === "ArrowRight") {
       bus.emit({ type: "room-change", direction: 1 });
+    } else if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      (e.key === "r" || e.key === "R")
+    ) {
+      bus.emit({ type: "reset-view" });
     }
   };
 

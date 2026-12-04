@@ -5,18 +5,20 @@ export type ActionDockProps = {
   clipSupported: boolean;
   clipRecording: boolean;
   onSnap: () => void;
+  onResetView: () => void;
   onToggleClip: () => void;
   onOpenSettings: () => void;
 };
 
 /**
- * Bottom-right vertical icon dock for Snap, 10s Clip Record, Settings, and #bench.
+ * Bottom-right vertical icon dock for Snap, Reset, 10s Clip Record, Settings, and #bench.
  * Uses inline SVGs and 44px touch targets.
  */
 export function ActionDock({
   clipSupported,
   clipRecording,
   onSnap,
+  onResetView,
   onToggleClip,
   onOpenSettings,
 }: ActionDockProps) {
@@ -52,6 +54,19 @@ export function ActionDock({
       role="toolbar"
       aria-label="Showcase actions"
     >
+      <button
+        type="button"
+        onClick={onResetView}
+        title="Reset view (R)"
+        aria-label="Reset view"
+        className={btnBase}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+
       <button
         type="button"
         onClick={onSnap}

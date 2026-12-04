@@ -112,13 +112,23 @@ export function Product({
           s.targetScale = event.factor;
           s.twoHandRotZ = event.rotateRad;
           break;
+        case "reset-view":
+          s.targetPos.set(position[0], position[1], position[2]);
+          s.targetScale = 1;
+          s.twoHandRotZ = 0;
+          s.velX = 0;
+          s.velY = 0;
+          if (meshGroupRef.current) {
+            meshGroupRef.current.rotation.set(0, 0, 0);
+          }
+          break;
         default:
           break;
       }
     });
 
     return unsubscribe;
-  }, [interactive]);
+  }, [interactive, position]);
 
   useFrame((_, delta) => {
     const group = meshGroupRef.current;

@@ -420,6 +420,13 @@ export function App() {
           handStore.scaleFactor = event.factor;
           handStore.rotateRad = event.rotateRad;
           break;
+        case "reset-view":
+          handStore.scaleFactor = 1;
+          handStore.rotateRad = 0;
+          handStore.lightPos[0] = 3;
+          handStore.lightPos[1] = 4;
+          handStore.lightPos[2] = 4;
+          break;
         case "room-change":
           ui.stepRoom(event.direction);
           playSfx(
@@ -579,6 +586,9 @@ export function App() {
         onSnap={() => {
           const canvas = stageRef.current?.querySelector("canvas");
           if (canvas) downloadCanvasScreenshot(canvas);
+        }}
+        onResetView={() => {
+          inputBus.emit({ type: "reset-view" });
         }}
         onToggleClip={handleToggleClip}
         onOpenSettings={() => {
