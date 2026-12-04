@@ -35,6 +35,8 @@ export type UiState = {
   showHandGhost: boolean;
   qualityLevel: QualityLevel;
   qualityHint: string | null;
+  customModelUrl: string | null;
+  customModelName: string | null;
   setRoomIndex: (index: number) => void;
   stepRoom: (direction: -1 | 1) => void;
   setMaterialIndex: (index: number) => void;
@@ -53,6 +55,7 @@ export type UiState = {
   setQualityTier: (tier: QualityTier) => void;
   setShowHandGhost: (show: boolean) => void;
   setQuality: (level: QualityLevel, hint: string | null) => void;
+  setCustomModel: (url: string | null, name: string | null) => void;
 };
 
 const SETTINGS_STORAGE_KEY = "aether:settings:v1";
@@ -189,6 +192,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   showHandGhost: initialSettings.showHandGhost,
   qualityLevel: "good",
   qualityHint: null,
+  customModelUrl: null,
+  customModelName: null,
   setRoomIndex: (index) => {
     set({ roomIndex: clampRoom(index) });
   },
@@ -251,5 +256,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   setQuality: (qualityLevel, qualityHint) => {
     set({ qualityLevel, qualityHint });
+  },
+  setCustomModel: (customModelUrl, customModelName) => {
+    set({ customModelUrl, customModelName });
   },
 }));

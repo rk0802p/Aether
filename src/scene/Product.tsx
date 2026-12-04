@@ -15,17 +15,23 @@ function applyPresetToClone(root: THREE.Object3D, preset: MaterialPreset): void 
     if (!(child instanceof THREE.Mesh)) return;
     const mat: unknown = child.material;
     if (!(mat instanceof THREE.MeshStandardMaterial)) return;
-    mat.color.set(preset.color);
     if (preset.id !== "original") {
+      mat.color.set(preset.color);
       mat.metalness = preset.metalness;
       mat.roughness = preset.roughness;
+      mat.needsUpdate = true;
     }
-    mat.needsUpdate = true;
   });
 }
 
-function SneakerModel({ preset }: { preset: MaterialPreset }) {
-  const { scene } = useGLTF(MODEL_PATH, "/draco/");
+function SneakerModel({
+  modelUrl,
+  preset,
+}: {
+  modelUrl: string;
+  preset: MaterialPreset;
+}) {
+  const { scene } = useGLTF(modelUrl, "/draco/");
 
   const normalized = useMemo(() => {
     const clone = scene.clone(true);
@@ -85,6 +91,7 @@ export function Product({
 }: ProductProps) {
   const meshGroupRef = useRef<THREE.Group | null>(null);
   const materialIndex = useUiStore((state) => state.materialIndex);
+  const customModelUrl = useUiStore((state) => state.customModelUrl);
   const preset = MATERIAL_PRESETS[materialIndex] ?? DEFAULT_MATERIAL;
 
   const stateRef = useRef({
@@ -159,7 +166,7 @@ export function Product({
       position={interactive ? [0, 0, 0] : position}
     >
       <Suspense fallback={<ProceduralPlaceholder preset={preset} />}>
-        <SneakerModel preset={preset} />
+        <SneakerModel modelUrl={customModelUrl ?? MODEL_PATH} preset={preset} />
       </Suspense>
     </group>
   );

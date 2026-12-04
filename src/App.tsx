@@ -115,11 +115,15 @@ export function App() {
   );
   const [clipRecording, setClipRecording] = useState(false);
   const [clipUrl, setClipUrl] = useState<string | null>(null);
+  const [isDraggingGlb, setIsDraggingGlb] = useState(false);
   const [cameraDevices, setCameraDevices] = useState<CameraDevice[]>([]);
   const clipRecorderRef = useRef<ClipRecorderHandle | null>(null);
+  const modelInputRef = useRef<HTMLInputElement | null>(null);
   const clipSupported = pickSupportedMimeType() !== null;
 
   const trackingStatus = useUiStore((state) => state.trackingStatus);
+  const customModelUrl = useUiStore((state) => state.customModelUrl);
+  const customModelName = useUiStore((state) => state.customModelName);
   const roomIndex = useUiStore((state) => state.roomIndex);
   const materialIndex = useUiStore((state) => state.materialIndex);
   const lightingIndex = useUiStore((state) => state.lightingIndex);
@@ -560,6 +564,22 @@ export function App() {
     };
   }, [clipUrl]);
 
+  useEffect(() => {
+    return () => {
+      if (customModelUrl) URL.revokeObjectURL(customModelUrl);
+    };
+  }, [customModelUrl]);
+
+  const loadCustomModelFile = useCallback((file: File) => {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".glb") && !lower.endsWith(".gltf")) {
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    useUiStore.getState().setCustomModel(nextUrl, file.name);
+    inputBus.emit({ type: "reset-view" });
+  }, []);
+
   const handleToggleClip = useCallback(() => {
     if (clipRecording) {
       clipRecorderRef.current?.stop();
@@ -609,7 +629,36 @@ export function App() {
       ref={stageRef}
       className="relative h-screen w-screen overflow-hidden text-[var(--color-paper)] select-none"
       aria-label="Aether spatial showcase"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setIsDraggingGlb(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) {
+          setIsDraggingGlb(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDraggingGlb(false);
+        const file = e.dataTransfer.files[0];
+        if (file) loadCustomModelFile(file);
+      }}
     >
+      <input
+        ref={modelInputRef}
+        type="file"
+        accept=".glb,.gltf"
+        className="hidden"
+        aria-label="Upload local 3D model"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) loadCustomModelFile(file);
+          e.target.value = "";
+        }}
+      />
       <Backdrop />
 
       <Suspense
@@ -668,6 +717,7 @@ export function App() {
       <ActionDock
         clipSupported={clipSupported}
         clipRecording={clipRecording}
+        hasCustomModel={customModelUrl !== null}
         onSnap={() => {
           const canvas = stageRef.current?.querySelector("canvas");
           if (canvas) downloadCanvasScreenshot(canvas);
@@ -679,6 +729,13 @@ export function App() {
           const nextHash = formatLookHash(roomIndex, materialIndex, lightingIndex);
           window.history.replaceState(null, "", nextHash);
           void navigator.clipboard.writeText(window.location.href).catch(() => undefined);
+        }}
+        onLoadModel={() => {
+          modelInputRef.current?.click();
+        }}
+        onClearModel={() => {
+          useUiStore.getState().setCustomModel(null, null);
+          inputBus.emit({ type: "reset-view" });
         }}
         onToggleClip={handleToggleClip}
         onOpenSettings={() => {
@@ -762,6 +819,35 @@ export function App() {
             setClipUrl(null);
           }}
         />
+      )}
+
+      {isDraggingGlb && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/75 backdrop-blur-sm"
+          role="status"
+        >
+          <div className="rounded-[var(--radius-panel)] border border-[var(--color-accent)] bg-[var(--color-glass-dark)] px-6 py-4 text-sm font-medium text-[var(--color-paper)]">
+            Drop a local .glb / .gltf model to preview
+          </div>
+        </div>
+      )}
+
+      {customModelName && (
+        <div
+          className="fixed bottom-6 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--color-hairline)] bg-[var(--color-glass)] px-3 py-1 font-mono text-[11px] text-[var(--color-paper-dim)] backdrop-blur-[12px] sm:flex"
+          role="status"
+        >
+          <span className="truncate max-w-[180px]">{customModelName}</span>
+          <button
+            type="button"
+            onClick={() => {
+              useUiStore.getState().setCustomModel(null, null);
+            }}
+            className="text-[var(--color-accent)] hover:underline focus-visible:outline-none"
+          >
+            Reset
+          </button>
+        </div>
       )}
 
       <DebugPanel
