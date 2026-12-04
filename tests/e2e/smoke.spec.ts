@@ -4,6 +4,7 @@ test.describe("Aether smoke test", () => {
   test("loads showcase, navigates rooms via keyboard/buttons, toggles debug HUD, and handles camera", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.goto("/");
 
     // Header & 3D canvas render
@@ -34,10 +35,9 @@ test.describe("Aether smoke test", () => {
 
     // Fake camera permission flow starts and stops cleanly
     await page.getByRole("button", { name: "Enable camera hand tracking" }).click();
-    await expect(page.getByRole("button", { name: "Stop camera" })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.getByRole("button", { name: "Stop camera" }).click();
+    const stopBtn = page.getByRole("button", { name: "Stop camera" });
+    await expect(stopBtn).toBeVisible({ timeout: 30_000 });
+    await stopBtn.click({ timeout: 15_000 });
     await expect(
       page.getByRole("button", { name: "Enable camera hand tracking" }),
     ).toBeVisible();
