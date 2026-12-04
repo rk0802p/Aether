@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { classifyHand } from "../../src/gestures/classify";
+import { GESTURE_CONFIG } from "../../src/gestures/config";
+import { createGestureEngine } from "../../src/gestures/index";
+import { createHandStateMachine } from "../../src/gestures/stateMachine";
+import { createSwipeDetector } from "../../src/gestures/swipe";
+import { createTwoHandTracker } from "../../src/gestures/twoHand";
+import type { InputEvent } from "../../src/input/inputBus";
+import type { HandFrame, Landmark } from "../../src/tracking/types";
+import fistRotateFixture from "../fixtures/fist_rotate.json";
+import pinchNormalFixture from "../fixtures/pinch_normal.json";
+import pointNormalFixture from "../fixtures/point_normal.json";
+import swipeFastFixture from "../fixtures/swipe_fast.json";
+
+type FixtureFrame = {
+  t: number;
+  videoWidth: number;
+  videoHeight: number;
+  hands: Array<{
+    handedness: "Left" | "Right";
+    landmarks: number[][];
+  }>;
+};
+
+function toHandFrame(f: FixtureFrame): HandFrame {
+  return {
+    timestampMs: f.t,
+    inferenceMs: 5,
+    videoWidth: f.videoWidth,
+    videoHeight: f.videoHeight,
+    hands: f.hands.map((h) => ({
+      handedness: h.handedness,
+      landmarks: h.landmarks.map(([x = 0, y = 0, z = 0]) => ({ x, y, z })),
+    })),
+  };
+}
+
+function runFixture(frames: FixtureFrame[]): {
+  events: InputEvent[];
+  finalGesture: string;
+} {
+  const engine = createGestureEngine();
+  const events: InputEvent[] = [];
+  let finalGesture = "none";
+
+  for (const raw of frames) {
+    const state = engine.processFrame(toHandFrame(raw), (e) => {
+      events.push(e);
+    });
+    finalGesture = state.primaryGesture;
+  }
+
+  return { events, finalGesture };
+}
+
+describe("gesture fixtures & engine", () => {
+  it("detects point and emits dwell select after DWELL_MS", () => {
+    const { events, finalGesture } = runFixture(pointNormalFixture as FixtureFrame[]);
+    expect(finalGesture).toBe("point");
+    expect(events.some((e) => e.type === "select")).toBe(true);
+    expect(events.some((e) => e.type === "room-change")).toBe(false);
+  });
+
+  it("detects pinch and emits grab-start and grab-move", () => {
+    const { events, finalGesture } = runFixture(pinchNormalFixture as FixtureFrame[]);
+    expect(finalGesture).toBe("pinch");
+    expect(events.some((e) => e.type === "grab-start")).toBe(true);
+    expect(events.some((e) => e.type === "grab-move")).toBe(true);
+  });
+
+  it("detects rotating fist and never triggers a false swipe", () => {
+    const { events, finalGesture } = runFixture(fistRotateFixture as FixtureFrame[]);
+    expect(finalGesture).toBe("fist");
+    expect(events.some((e) => e.type === "rotate")).toBe(true);
+    expect(events.some((e) => e.type === "room-change")).toBe(false);
+  });
+
+  it("detects fast open-palm swipe and emits room-change", () => {
+    const { events, finalGesture } = runFixture(swipeFastFixture as FixtureFrame[]);
+    expect(finalGesture).toBe("open");
+    const roomEvents = events.filter((e) => e.type === "room-change");
+    expect(roomEvents).toHaveLength(1);
+    expect(roomEvents[0]).toEqual({ type: "room-change", direction: 1 });
+  });
+});
+
+describe("hysteresis, state machine, swipe, and two-hand math", () => {
+  it("applies pinch enter/exit hysteresis gap without flicker", () => {
+    const rawFirst = (pinchNormalFixture as FixtureFrame[])[0];
+    if (!rawFirst) throw new Error("Missing pinch fixture frame");
+    const firstPinchFrame = toHandFrame(rawFirst);
+    const firstHand = firstPinchFrame.hands[0];
+    if (!firstHand) throw new Error("Missing pinch fixture hand");
+    const lm: Landmark[] = firstHand.landmarks.map((p) => ({ ...p }));
+    // Place thumb-index distance right in the hysteresis gap (ratio ~0.30, between 0.22 and 0.38)
+    // handSize is 0.15, so 0.30 * 0.15 = 0.045
+    lm[4] = { x: 0.5, y: 0.5, z: 0 };
+    lm[8] = { x: 0.5, y: 0.545, z: 0 };
+
+    expect(classifyHand(lm, "none", 4 / 3)).not.toBe("pinch");
+    expect(classifyHand(lm, "pinch", 4 / 3)).toBe("pinch");
+  });
+
+  it("requires MIN_FRAMES_ENTER to switch and holds through brief tracking loss", () => {
+    const sm = createHandStateMachine(GESTURE_CONFIG);
+
+    expect(sm.update("pinch", 0).current).toBe("none");
+    expect(sm.update("pinch", 33).current).toBe("none");
+    expect(sm.update("pinch", 66).current).toBe("pinch");
+
+    // Brief 100ms dropout (< TRACKING_LOST_GRACE_MS = 150ms) keeps pinch
+    const briefLoss = sm.update(null, 166);
+    expect(briefLoss.current).toBe("pinch");
+    expect(briefLoss.isLost).toBe(false);
+
+    // Recovery restores cleanly
+    expect(sm.update("pinch", 199).current).toBe("pinch");
+
+    // Extended dropout (>= 150ms) resets to none
+    sm.update(null, 232);
+    const expired = sm.update(null, 400);
+    expect(expired.current).toBe("none");
+    expect(expired.isLost).toBe(true);
+  });
+
+  it("enforces swipe cooldown and post-release suppression", () => {
+    const swipe = createSwipeDetector(GESTURE_CONFIG);
+    swipe.suppressUntil(300);
+    expect(swipe.update(true, 0.2, 100)).toBeNull();
+    expect(swipe.update(true, 0.4, 150)).toBeNull();
+    expect(swipe.update(true, 0.7, 200)).toBeNull();
+
+    // After suppression expires, a fast swipe fires once and then respects cooldown
+    expect(swipe.update(true, 0.2, 400)).toBeNull();
+    expect(swipe.update(true, 0.4, 440)).toBeNull();
+    expect(swipe.update(true, 0.65, 480)).toBe(1);
+    expect(swipe.update(true, 0.9, 520)).toBeNull();
+  });
+
+  it("clamps two-hand scale to [0.5, 2.5] and wraps angle delta across +/-PI", () => {
+    const twoHand = createTwoHandTracker();
+    // Initial distance = 0.4, angle = 0
+    const entry = twoHand.update(true, 0.3, 0.5, 0.7, 0.5);
+    expect(entry?.factor).toBeCloseTo(1);
+    expect(entry?.rotateRad).toBeCloseTo(0);
+
+    // Distance = 1.2 -> 3x -> clamped to 2.5; angle = PI/2
+    const scaledUp = twoHand.update(true, 0.5, -0.1, 0.5, 1.1);
+    expect(scaledUp?.factor).toBe(2.5);
+    expect(scaledUp?.rotateRad).toBeCloseTo(Math.PI / 2);
+
+    // Distance = 0.05 -> 0.125x -> clamped to 0.5
+    const scaledDown = twoHand.update(true, 0.5, 0.5, 0.55, 0.5);
+    expect(scaledDown?.factor).toBe(0.5);
+  });
+});
