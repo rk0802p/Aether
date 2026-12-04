@@ -15,6 +15,8 @@ export const GESTURE_CONFIG = {
   MIN_FRAMES_EXIT: 2,
   /** Dwell duration (ms) to trigger a point-select. */
   DWELL_MS: 700,
+  /** Maximum NDC cursor drift allowed during dwell before the timer resets. */
+  DWELL_RADIUS_NDC: 0.06,
   /** Minimum palm-center speed (normalized screen widths / second) to trigger a swipe. */
   SWIPE_MIN_SPEED: 1.6,
   /** Minimum horizontal travel inside the swipe window. */
@@ -23,6 +25,8 @@ export const GESTURE_CONFIG = {
   SWIPE_WINDOW_MS: 250,
   /** Cooldown (ms) after a swipe before another can fire. */
   SWIPE_COOLDOWN_MS: 600,
+  /** Suppression window (ms) after releasing pinch/fist so a relaxing hand never swipes. */
+  SWIPE_POST_RELEASE_SUPPRESS_MS: 300,
   /** Grace period (ms) to hold state through brief tracking dropouts. */
   TRACKING_LOST_GRACE_MS: 150,
   /** Central camera sub-region [0..1] mapped to the full screen to reduce arm fatigue. */
@@ -35,3 +39,29 @@ export type ActiveRegion = {
   readonly w: number;
   readonly h: number;
 };
+
+export type GestureConfig = {
+  PINCH_ENTER: number;
+  PINCH_EXIT: number;
+  EXTENDED_MARGIN: number;
+  MIN_FRAMES_ENTER: number;
+  MIN_FRAMES_EXIT: number;
+  DWELL_MS: number;
+  DWELL_RADIUS_NDC: number;
+  SWIPE_MIN_SPEED: number;
+  SWIPE_MIN_DISTANCE: number;
+  SWIPE_WINDOW_MS: number;
+  SWIPE_COOLDOWN_MS: number;
+  SWIPE_POST_RELEASE_SUPPRESS_MS: number;
+  TRACKING_LOST_GRACE_MS: number;
+  ACTIVE_REGION: ActiveRegion;
+};
+
+export function createGestureConfig(
+  overrides?: Partial<GestureConfig>,
+): GestureConfig {
+  return {
+    ...GESTURE_CONFIG,
+    ...overrides,
+  };
+}
