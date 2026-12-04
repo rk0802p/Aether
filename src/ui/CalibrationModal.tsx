@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  deriveExtensionCalibration,
   derivePinchCalibration,
   saveCalibration,
 } from "../calibration";
 import { createGestureConfig } from "../gestures/config";
-import { pinchRatio } from "../gestures/geometry";
+import { dist2, FINGER_JOINTS, pinchRatio } from "../gestures/geometry";
 import type { TrackedHand } from "../tracking/types";
 
 const HOLD_DURATION_MS = 1500;
@@ -16,7 +17,11 @@ const DEFAULT_CFG = createGestureConfig();
 export type CalibrationModalProps = {
   open: boolean;
   handsRef: React.RefObject<TrackedHand[]>;
-  onApply: (pinchEnter: number, pinchExit: number) => void;
+  onApply: (
+    pinchEnter: number,
+    pinchExit: number,
+    extendedMargin?: number,
+  ) => void;
   onClose: () => void;
 };
 
@@ -38,6 +43,7 @@ export function CalibrationModal({
 
   const openSamplesRef = useRef<number[]>([]);
   const closedSamplesRef = useRef<number[]>([]);
+  const extensionSamplesRef = useRef<number[]>([]);
   const meterFillRef = useRef<HTMLDivElement | null>(null);
   const ratioTextRef = useRef<HTMLSpanElement | null>(null);
 
@@ -59,6 +65,7 @@ export function CalibrationModal({
     setMessage(null);
     openSamplesRef.current = [];
     closedSamplesRef.current = [];
+    extensionSamplesRef.current = [];
 
     let currentPhase: "open" | "pinch" = "open";
     let phaseStartMs: number | null = null;
@@ -93,6 +100,15 @@ export function CalibrationModal({
       if (elapsed >= WARMUP_DISCARD_MS) {
         if (currentPhase === "open") {
           openSamplesRef.current.push(liveRatio);
+          const wrist = hand.landmarks[0];
+          const tip = hand.landmarks[FINGER_JOINTS.index[0]];
+          const pip = hand.landmarks[FINGER_JOINTS.index[1]];
+          if (wrist && tip && pip) {
+            const pipDist = dist2(pip, wrist);
+            if (pipDist > 1e-4) {
+              extensionSamplesRef.current.push(dist2(tip, wrist) / pipDist);
+            }
+          }
         } else {
           closedSamplesRef.current.push(liveRatio);
         }
@@ -110,11 +126,14 @@ export function CalibrationModal({
             closedSamplesRef.current,
           );
           if (result.ok) {
-            saveCalibration(result.pinchEnter, result.pinchExit);
-            onApply(result.pinchEnter, result.pinchExit);
+            const extendedMargin = deriveExtensionCalibration(
+              extensionSamplesRef.current,
+            ) ?? undefined;
+            saveCalibration(result.pinchEnter, result.pinchExit, extendedMargin);
+            onApply(result.pinchEnter, result.pinchExit, extendedMargin);
             setPhase("done");
             setMessage(
-              `Calibrated: enter=${result.pinchEnter.toFixed(2)}, exit=${result.pinchExit.toFixed(2)}`,
+              `Calibrated: enter=${result.pinchEnter.toFixed(2)}, exit=${result.pinchExit.toFixed(2)}${extendedMargin ? `, ext=${extendedMargin.toFixed(2)}` : ""}`,
             );
           } else {
             setPhase("error");

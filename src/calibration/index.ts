@@ -8,6 +8,8 @@ export type StoredCalibration = {
   version: 1;
   pinchEnter: number;
   pinchExit: number;
+  extendedMargin?: number;
+  swipeMinSpeed?: number;
 };
 
 export type CalibrationResult =
@@ -84,6 +86,30 @@ export function derivePinchCalibration(
   };
 }
 
+/**
+ * Derives personal finger-extension margin from open-hand tip-to-wrist / PIP-to-wrist ratios.
+ */
+export function deriveExtensionCalibration(
+  extendedRatios: readonly number[],
+): number | null {
+  if (extendedRatios.length < MIN_SAMPLES) return null;
+  const med = median(extendedRatios);
+  if (!Number.isFinite(med) || med <= 1.05) return null;
+  return clamp(1 + (med - 1) * 0.3, 1.04, 1.25);
+}
+
+/**
+ * Derives personal swipe speed threshold from peak swipe velocity samples.
+ */
+export function deriveSwipeCalibration(
+  peakSpeeds: readonly number[],
+): number | null {
+  if (peakSpeeds.length < 2) return null;
+  const med = median(peakSpeeds);
+  if (!Number.isFinite(med) || med <= 0.5) return null;
+  return clamp(med * 0.65, 1.0, 2.5);
+}
+
 export function loadCalibration(): StoredCalibration | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -101,10 +127,19 @@ export function loadCalibration(): StoredCalibration | null {
       Number.isFinite(parsed.pinchEnter) &&
       Number.isFinite(parsed.pinchExit)
     ) {
+      const obj = parsed as Record<string, unknown>;
       return {
         version: 1,
         pinchEnter: parsed.pinchEnter,
         pinchExit: parsed.pinchExit,
+        extendedMargin:
+          typeof obj.extendedMargin === "number" && Number.isFinite(obj.extendedMargin)
+            ? obj.extendedMargin
+            : undefined,
+        swipeMinSpeed:
+          typeof obj.swipeMinSpeed === "number" && Number.isFinite(obj.swipeMinSpeed)
+            ? obj.swipeMinSpeed
+            : undefined,
       };
     }
     return null;
@@ -113,9 +148,20 @@ export function loadCalibration(): StoredCalibration | null {
   }
 }
 
-export function saveCalibration(pinchEnter: number, pinchExit: number): void {
+export function saveCalibration(
+  pinchEnter: number,
+  pinchExit: number,
+  extendedMargin?: number,
+  swipeMinSpeed?: number,
+): void {
   try {
-    const payload: StoredCalibration = { version: 1, pinchEnter, pinchExit };
+    const payload: StoredCalibration = {
+      version: 1,
+      pinchEnter,
+      pinchExit,
+      ...(extendedMargin !== undefined ? { extendedMargin } : {}),
+      ...(swipeMinSpeed !== undefined ? { swipeMinSpeed } : {}),
+    };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // Ignore storage errors in restricted environments.

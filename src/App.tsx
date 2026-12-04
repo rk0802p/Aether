@@ -64,7 +64,16 @@ export function App() {
       const saved = loadCalibration();
       return createGestureConfig(
         saved
-          ? { PINCH_ENTER: saved.pinchEnter, PINCH_EXIT: saved.pinchExit }
+          ? {
+              PINCH_ENTER: saved.pinchEnter,
+              PINCH_EXIT: saved.pinchExit,
+              ...(saved.extendedMargin !== undefined
+                ? { EXTENDED_MARGIN: saved.extendedMargin }
+                : {}),
+              ...(saved.swipeMinSpeed !== undefined
+                ? { SWIPE_MIN_SPEED: saved.swipeMinSpeed }
+                : {}),
+            }
           : undefined,
       );
     })(),
@@ -504,9 +513,14 @@ export function App() {
   }, [stopReplay, stopTracking]);
 
   const applyCalibrationThresholds = useCallback(
-    (pinchEnter: number, pinchExit: number) => {
+    (pinchEnter: number, pinchExit: number, extendedMargin?: number) => {
       gestureConfigRef.current.PINCH_ENTER = pinchEnter;
       gestureConfigRef.current.PINCH_EXIT = pinchExit;
+      if (extendedMargin !== undefined) {
+        gestureConfigRef.current.EXTENDED_MARGIN = extendedMargin;
+      } else {
+        gestureConfigRef.current.EXTENDED_MARGIN = createGestureConfig().EXTENDED_MARGIN;
+      }
     },
     [],
   );

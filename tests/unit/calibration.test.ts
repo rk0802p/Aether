@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { derivePinchCalibration } from "../../src/calibration";
+import {
+  deriveExtensionCalibration,
+  derivePinchCalibration,
+  deriveSwipeCalibration,
+} from "../../src/calibration";
 
 describe("derivePinchCalibration", () => {
   it("derives clamped enter/exit thresholds from clean open and closed samples", () => {
@@ -35,5 +39,16 @@ describe("derivePinchCalibration", () => {
   it("rejects insufficient sample counts", () => {
     const res = derivePinchCalibration([0.8, 0.8], [0.1, 0.1]);
     expect(res.ok).toBe(false);
+  });
+
+  it("derives clamped extension margin and swipe speed thresholds", () => {
+    const ext = deriveExtensionCalibration([1.4, 1.45, 1.38, 1.42, 1.41]);
+    expect(ext).not.toBeNull();
+    expect(ext ?? 0).toBeGreaterThanOrEqual(1.04);
+    expect(ext ?? 0).toBeLessThanOrEqual(1.25);
+
+    const swipe = deriveSwipeCalibration([2.2, 2.4, 2.0]);
+    expect(swipe).toBeCloseTo(2.2 * 0.65);
+    expect(deriveSwipeCalibration([1.0])).toBeNull();
   });
 });
