@@ -5,28 +5,32 @@ export type ActionDockProps = {
   clipSupported: boolean;
   clipRecording: boolean;
   hasCustomModel: boolean;
+  wireframeMode: boolean;
   onSnap: () => void;
   onResetView: () => void;
   onCopyLink: () => void;
   onLoadModel: () => void;
   onClearModel: () => void;
+  onToggleWireframe: () => void;
   onToggleClip: () => void;
   onOpenSettings: () => void;
 };
 
 /**
- * Bottom-right vertical icon dock for Snap, Reset, Copy Link, Load GLB, 10s Clip Record, Settings, and #bench.
+ * Bottom-right vertical icon dock for Snap, Reset, Copy Link, Load GLB, Wireframe, 10s Clip Record, Settings, and #bench.
  * Uses inline SVGs and 44px touch targets.
  */
 export function ActionDock({
   clipSupported,
   clipRecording,
   hasCustomModel,
+  wireframeMode,
   onSnap,
   onResetView,
   onCopyLink,
   onLoadModel,
   onClearModel,
+  onToggleWireframe,
   onToggleClip,
   onOpenSettings,
 }: ActionDockProps) {
@@ -119,6 +123,21 @@ export function ActionDock({
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="17 8 12 3 7 8" />
           <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleWireframe}
+        aria-pressed={wireframeMode}
+        title="Wireframe inspection (W)"
+        aria-label="Toggle wireframe inspection"
+        className={`${btnBase} ${wireframeMode ? "bg-white/12 text-[var(--color-accent)]" : ""}`}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+          <line x1="12" y1="22.08" x2="12" y2="12" />
         </svg>
       </button>
 

@@ -294,6 +294,13 @@ export function attachMouseFallback(
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
+      (e.key === "w" || e.key === "W")
+    ) {
+      bus.emit({ type: "toggle-wireframe" });
+    } else if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
       (e.key === "r" || e.key === "R")
     ) {
       bus.emit({ type: "reset-view" });

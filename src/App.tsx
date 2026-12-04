@@ -124,6 +124,7 @@ export function App() {
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const customModelUrl = useUiStore((state) => state.customModelUrl);
   const customModelName = useUiStore((state) => state.customModelName);
+  const wireframeMode = useUiStore((state) => state.wireframeMode);
   const roomIndex = useUiStore((state) => state.roomIndex);
   const materialIndex = useUiStore((state) => state.materialIndex);
   const lightingIndex = useUiStore((state) => state.lightingIndex);
@@ -478,6 +479,10 @@ export function App() {
           handStore.lightPos[1] = 4;
           handStore.lightPos[2] = 4;
           break;
+        case "toggle-wireframe":
+          ui.toggleWireframeMode();
+          playSfx("select", ui.soundEnabled);
+          break;
         case "preset-select":
           if (ui.roomIndex === 1 && event.index < MATERIAL_PRESETS.length) {
             ui.setMaterialIndex(event.index);
@@ -720,6 +725,7 @@ export function App() {
         clipSupported={clipSupported}
         clipRecording={clipRecording}
         hasCustomModel={customModelUrl !== null}
+        wireframeMode={wireframeMode}
         onSnap={() => {
           const canvas = stageRef.current?.querySelector("canvas");
           if (canvas) downloadCanvasScreenshot(canvas);
@@ -738,6 +744,9 @@ export function App() {
         onClearModel={() => {
           useUiStore.getState().setCustomModel(null, null);
           inputBus.emit({ type: "reset-view" });
+        }}
+        onToggleWireframe={() => {
+          useUiStore.getState().toggleWireframeMode();
         }}
         onToggleClip={handleToggleClip}
         onOpenSettings={() => {

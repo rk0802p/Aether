@@ -37,6 +37,7 @@ export type UiState = {
   qualityHint: string | null;
   customModelUrl: string | null;
   customModelName: string | null;
+  wireframeMode: boolean;
   setRoomIndex: (index: number) => void;
   stepRoom: (direction: -1 | 1) => void;
   setMaterialIndex: (index: number) => void;
@@ -56,6 +57,7 @@ export type UiState = {
   setShowHandGhost: (show: boolean) => void;
   setQuality: (level: QualityLevel, hint: string | null) => void;
   setCustomModel: (url: string | null, name: string | null) => void;
+  toggleWireframeMode: () => void;
 };
 
 const SETTINGS_STORAGE_KEY = "aether:settings:v1";
@@ -194,6 +196,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   qualityHint: null,
   customModelUrl: null,
   customModelName: null,
+  wireframeMode: false,
   setRoomIndex: (index) => {
     set({ roomIndex: clampRoom(index) });
   },
@@ -259,5 +262,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   setCustomModel: (customModelUrl, customModelName) => {
     set({ customModelUrl, customModelName });
+  },
+  toggleWireframeMode: () => {
+    set((state) => ({ wireframeMode: !state.wireframeMode }));
   },
 }));

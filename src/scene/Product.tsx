@@ -10,26 +10,44 @@ import { DEFAULT_MATERIAL, MATERIAL_PRESETS, type MaterialPreset } from "./prese
 
 const MODEL_PATH = "/assets/product.glb";
 
-function applyPresetToClone(root: THREE.Object3D, preset: MaterialPreset): void {
+function applyPresetToClone(
+  root: THREE.Object3D,
+  preset: MaterialPreset,
+  wireframeMode: boolean,
+): void {
   root.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const mat: unknown = child.material;
     if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    mat.wireframe = wireframeMode;
+    if (wireframeMode) {
+      mat.color.set("#F4C99E");
+      mat.emissive.set("#F4C99E");
+      mat.emissiveIntensity = 0.25;
+      mat.needsUpdate = true;
+      return;
+    }
+    mat.emissive.setHex(0);
+    mat.emissiveIntensity = 0;
     if (preset.id !== "original") {
       mat.color.set(preset.color);
       mat.metalness = preset.metalness;
       mat.roughness = preset.roughness;
-      mat.needsUpdate = true;
+    } else {
+      mat.color.set(preset.color);
     }
+    mat.needsUpdate = true;
   });
 }
 
 function SneakerModel({
   modelUrl,
   preset,
+  wireframeMode,
 }: {
   modelUrl: string;
   preset: MaterialPreset;
+  wireframeMode: boolean;
 }) {
   const { scene } = useGLTF(modelUrl, "/draco/");
 
@@ -56,8 +74,8 @@ function SneakerModel({
   }, [scene]);
 
   useEffect(() => {
-    applyPresetToClone(normalized, preset);
-  }, [normalized, preset]);
+    applyPresetToClone(normalized, preset, wireframeMode);
+  }, [normalized, preset, wireframeMode]);
 
   return <primitive object={normalized} />;
 }
@@ -92,6 +110,7 @@ export function Product({
   const meshGroupRef = useRef<THREE.Group | null>(null);
   const materialIndex = useUiStore((state) => state.materialIndex);
   const customModelUrl = useUiStore((state) => state.customModelUrl);
+  const wireframeMode = useUiStore((state) => state.wireframeMode);
   const preset = MATERIAL_PRESETS[materialIndex] ?? DEFAULT_MATERIAL;
 
   const stateRef = useRef({
@@ -166,7 +185,11 @@ export function Product({
       position={interactive ? [0, 0, 0] : position}
     >
       <Suspense fallback={<ProceduralPlaceholder preset={preset} />}>
-        <SneakerModel modelUrl={customModelUrl ?? MODEL_PATH} preset={preset} />
+        <SneakerModel
+          modelUrl={customModelUrl ?? MODEL_PATH}
+          preset={preset}
+          wireframeMode={wireframeMode}
+        />
       </Suspense>
     </group>
   );

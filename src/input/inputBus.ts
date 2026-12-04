@@ -5,6 +5,7 @@ export type InputEvent =
   | { type: "rotate"; dx: number; dy: number }
   | { type: "scale"; factor: number; rotateRad: number }
   | { type: "reset-view" }
+  | { type: "toggle-wireframe" }
   | { type: "preset-select"; index: number }
   | { type: "room-change"; direction: -1 | 1 }
   | { type: "tracking"; status: "found" | "lost" };
