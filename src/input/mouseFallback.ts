@@ -29,7 +29,7 @@ export function clientToNdc(
   }
   const normX = (clientX - rect.left) / rect.width;
   const normY = (clientY - rect.top) / rect.height;
-  return [clamp(normX * 2 - 1, -1, 1), clamp(-(normY * 2 - 1), -1, 1)];
+  return [clamp(normX * 2 - 1, -1, 1), clamp(1 - normY * 2, -1, 1)];
 }
 
 /**
