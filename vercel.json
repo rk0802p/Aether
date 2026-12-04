@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|wasm/|models/|draco/).*)",
+      "source": "/((?!assets/|wasm/|models/|draco/|sw\\.js).*)",
       "destination": "/index.html"
     }
   ],
