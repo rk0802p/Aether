@@ -31,11 +31,8 @@ test.describe("Aether smoke test", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByText("select swatch")).toBeVisible();
 
-    // Debug panel toggles with D
-    await page.keyboard.press("d");
-    await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeVisible();
-    await page.keyboard.press("d");
-    await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeHidden();
+    // Debug panel is hidden on public URL
+    await expect(page.getByText("Press D for Debug")).toBeHidden();
 
     // Fake camera permission flow starts and stops cleanly via CameraChip
     await page.getByRole("button", { name: "Enable camera hand tracking" }).click();
@@ -45,5 +42,13 @@ test.describe("Aether smoke test", () => {
     await expect(
       page.getByRole("button", { name: "Enable camera hand tracking" }),
     ).toBeVisible();
+
+    // Debug panel toggles with D when ?debug is present
+    await page.goto("/?debug");
+    await expect(page.getByText("Press D for Debug")).toBeVisible();
+    await page.keyboard.press("d");
+    await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeVisible();
+    await page.keyboard.press("d");
+    await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeHidden();
   });
 });

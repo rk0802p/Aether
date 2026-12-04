@@ -24,6 +24,7 @@ import { ActionDock } from "./ui/ActionDock";
 import { Backdrop } from "./ui/Backdrop";
 import { CalibrationModal } from "./ui/CalibrationModal";
 import { CameraChip } from "./ui/CameraChip";
+import { ClipPreviewDialog } from "./ui/ClipPreviewDialog";
 import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
 import { Frame } from "./ui/Frame";
 import { GestureHud } from "./ui/GestureHud";
@@ -102,6 +103,11 @@ export function App() {
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const clutchEngaged = useUiStore((state) => state.clutchEngaged);
+  const reducedMotionOverride = useUiStore((state) => state.reducedMotionOverride);
+
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = reducedMotionOverride;
+  }, [reducedMotionOverride]);
   const showOverlay = useUiStore((state) => state.showOverlay);
   const qualityHint = useUiStore((state) => state.qualityHint);
 
@@ -489,7 +495,7 @@ export function App() {
     return (
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-neutral-950 text-xs text-neutral-400">
+          <div className="flex min-h-screen items-center justify-center bg-[var(--color-ink)] font-mono text-xs text-[var(--color-paper-dim)]">
             Loading Benchmark...
           </div>
         }
@@ -521,7 +527,7 @@ export function App() {
 
       <video
         ref={videoRef}
-        className="pointer-events-none fixed bottom-6 left-6 z-10 h-28 w-36 -scale-x-100 rounded-lg border border-neutral-800 object-cover opacity-70"
+        className="pointer-events-none fixed bottom-6 left-6 z-10 h-28 w-36 -scale-x-100 rounded-lg border border-[var(--color-hairline)] object-cover opacity-70"
         style={{ display: trackingStatus === "ready" ? "block" : "none" }}
         muted
         playsInline
@@ -603,7 +609,7 @@ export function App() {
 
       {trackingStatus === "ready" && showLostHint && !handDetected && (
         <div
-          className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-neutral-800 bg-neutral-900/85 px-4 py-1.5 text-xs text-neutral-300 backdrop-blur"
+          className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--color-hairline)] bg-[var(--color-glass)] px-4 py-1.5 text-xs text-[var(--color-paper)] backdrop-blur-[12px]"
           role="status"
         >
           Show your hand to the camera
@@ -615,7 +621,7 @@ export function App() {
         !clutchEngaged &&
         handDetected && (
           <div
-            className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-cyan-500/30 bg-neutral-900/85 px-4 py-1.5 text-xs text-cyan-200 backdrop-blur"
+            className="pointer-events-none fixed top-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--color-sky)]/35 bg-[var(--color-glass)] px-4 py-1.5 text-xs text-[var(--color-paper)] backdrop-blur-[12px]"
             role="status"
           >
             Hold an open palm still to engage
@@ -624,7 +630,7 @@ export function App() {
 
       {qualityHint && (
         <div
-          className="pointer-events-none fixed top-36 left-1/2 z-20 -translate-x-1/2 rounded-full border border-amber-500/40 bg-amber-950/80 px-4 py-1.5 text-xs text-amber-200 backdrop-blur"
+          className="pointer-events-none fixed top-36 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--color-quality-fair)]/40 bg-[var(--color-glass-dark)] px-4 py-1.5 text-xs text-[var(--color-accent)] backdrop-blur-[12px]"
           role="status"
         >
           {qualityHint}
@@ -632,50 +638,13 @@ export function App() {
       )}
 
       {clipUrl && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/80 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Recorded clip preview"
-        >
-          <div className="w-full max-w-md space-y-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4 shadow-2xl">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-neutral-200">
-                10s Clip Preview (on-device)
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(clipUrl);
-                  setClipUrl(null);
-                }}
-                className="text-neutral-400 hover:text-neutral-100"
-              >
-                Close
-              </button>
-            </div>
-            <video src={clipUrl} controls autoPlay loop className="w-full rounded-lg bg-black" />
-            <div className="flex gap-2">
-              <a
-                href={clipUrl}
-                download={`aether_clip_${String(Date.now())}.webm`}
-                className="flex-1 rounded-lg bg-cyan-500/20 py-1.5 text-center text-xs font-medium text-cyan-200 hover:bg-cyan-500/30"
-              >
-                Download
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(clipUrl);
-                  setClipUrl(null);
-                }}
-                className="flex-1 rounded-lg border border-neutral-700 bg-neutral-800 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-700"
-              >
-                Retake
-              </button>
-            </div>
-          </div>
-        </div>
+        <ClipPreviewDialog
+          clipUrl={clipUrl}
+          onClose={() => {
+            URL.revokeObjectURL(clipUrl);
+            setClipUrl(null);
+          }}
+        />
       )}
 
       <DebugPanel

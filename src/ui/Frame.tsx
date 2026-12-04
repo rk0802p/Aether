@@ -51,13 +51,13 @@ export function Frame() {
         {roomLabel}
       </span>
 
-      <span className="absolute bottom-2.5 left-3 hidden font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--color-paper-dim)] uppercase sm:inline">
+      <span className="hide-landscape-phone absolute bottom-2.5 left-3 hidden font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--color-paper-dim)] uppercase sm:inline">
         {trackingLabel}
       </span>
 
       <span
         ref={bottomRightRef}
-        className="absolute right-3 bottom-2.5 hidden font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--color-paper-dim)] tabular-nums uppercase sm:inline"
+        className="hide-landscape-phone absolute right-3 bottom-2.5 hidden font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--color-paper-dim)] tabular-nums uppercase sm:inline"
       >
         {isDebug ? "LATENCY · 0.0 MS" : "ONE CLIMB, THREE SKIES"}
       </span>

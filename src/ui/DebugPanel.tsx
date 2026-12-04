@@ -61,6 +61,9 @@ export function DebugPanel({
   onReplayFile,
   onStopReplay,
 }: DebugPanelProps) {
+  const debugEnabled =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("debug");
   const [open, setOpen] = useState(false);
   const [, setSliderTick] = useState(0);
   const metricsRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +76,7 @@ export function DebugPanel({
   const setLookaheadMs = useUiStore((state) => state.setLookaheadMs);
 
   useEffect(() => {
+    if (!debugEnabled) return;
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
@@ -85,10 +89,10 @@ export function DebugPanel({
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [debugEnabled]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!debugEnabled || !open) return;
     let rafId = 0;
     let lastTime = performance.now();
     let fpsSmoothed = 0;
@@ -109,11 +113,13 @@ export function DebugPanel({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [open]);
+  }, [debugEnabled, open]);
+
+  if (!debugEnabled) return null;
 
   if (!open) {
     return (
-      <div className="pointer-events-none fixed bottom-6 right-6 z-20 rounded-md border border-neutral-800 bg-neutral-900/70 px-2.5 py-1 font-mono text-[11px] text-neutral-500">
+      <div className="pointer-events-none fixed right-6 bottom-6 z-20 rounded-md border border-[var(--color-hairline)] bg-[var(--color-glass-dark)] px-2.5 py-1 font-mono text-[11px] text-[var(--color-paper-dim)] backdrop-blur-[12px]">
         Press D for Debug
       </div>
     );
@@ -133,11 +139,11 @@ export function DebugPanel({
 
   return (
     <aside
-      className="fixed right-6 bottom-6 z-30 w-72 space-y-3 rounded-xl border border-neutral-800 bg-neutral-900/95 p-4 text-xs text-neutral-200 shadow-2xl backdrop-blur"
+      className="fixed right-6 bottom-6 z-30 w-72 space-y-3 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass-dark)] p-4 text-xs text-[var(--color-paper)] shadow-[var(--shadow-panel)] backdrop-blur-[18px]"
       aria-label="Debug panel"
     >
       <div className="flex items-center justify-between">
-        <span className="font-semibold tracking-wider text-neutral-400 uppercase">
+        <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--color-paper-dim)] uppercase">
           Debug HUD (D)
         </span>
         <button
@@ -145,7 +151,7 @@ export function DebugPanel({
           onClick={() => {
             setOpen(false);
           }}
-          className="rounded px-1.5 py-0.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+          className="rounded px-2 py-1 font-mono text-[11px] text-[var(--color-paper-dim)] hover:bg-white/5 hover:text-[var(--color-paper)]"
         >
           Close
         </button>
@@ -153,7 +159,7 @@ export function DebugPanel({
 
       <div
         ref={metricsRef}
-        className="rounded-lg bg-neutral-950 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300"
+        className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-ink)]/80 px-2.5 py-1.5 font-mono text-[11px] text-[var(--color-accent)] tabular-nums"
       >
         FPS -- | Inf -- ms | Lat -- ms
       </div>
@@ -161,9 +167,9 @@ export function DebugPanel({
       <div className="space-y-2">
         {SLIDERS.map((s) => (
           <label key={s.key} className="block space-y-0.5">
-            <div className="flex justify-between text-[11px] text-neutral-400">
+            <div className="flex justify-between font-mono text-[11px] text-[var(--color-paper-dim)]">
               <span>{s.label}</span>
-              <span className="font-mono text-neutral-200">
+              <span className="text-[var(--color-paper)] tabular-nums">
                 {config[s.key].toFixed(s.step >= 1 ? 0 : 2)}
               </span>
             </div>
@@ -177,18 +183,18 @@ export function DebugPanel({
                 config[s.key] = Number(e.target.value);
                 setSliderTick((t) => t + 1);
               }}
-              className="w-full accent-cyan-400"
+              className="w-full accent-[var(--color-accent)]"
             />
           </label>
         ))}
       </div>
 
-      <div className="space-y-1.5 border-t border-neutral-800 pt-2">
-        <div className="flex items-center justify-between text-[11px] text-neutral-400">
+      <div className="space-y-1.5 border-t border-[var(--color-hairline)] pt-2">
+        <div className="flex items-center justify-between font-mono text-[11px] text-[var(--color-paper-dim)]">
           <span>Quality Tier</span>
-          <span className="font-mono uppercase text-emerald-300">{qualityTier}</span>
+          <span className="text-[var(--color-quality-good)] uppercase">{qualityTier}</span>
         </div>
-        <label className="flex items-center justify-between text-[11px] text-neutral-400">
+        <label className="flex items-center justify-between font-mono text-[11px] text-[var(--color-paper-dim)]">
           <span>Aim Assist (A/B)</span>
           <input
             type="checkbox"
@@ -196,13 +202,13 @@ export function DebugPanel({
             onChange={(e) => {
               setAimAssistEnabled(e.target.checked);
             }}
-            className="accent-cyan-400"
+            className="accent-[var(--color-accent)]"
           />
         </label>
         <label className="block space-y-0.5">
-          <div className="flex justify-between text-[11px] text-neutral-400">
+          <div className="flex justify-between font-mono text-[11px] text-[var(--color-paper-dim)]">
             <span>Lookahead (ms)</span>
-            <span className="font-mono text-neutral-200">{lookaheadMs}</span>
+            <span className="text-[var(--color-paper)] tabular-nums">{lookaheadMs}</span>
           </div>
           <input
             type="range"
@@ -213,7 +219,7 @@ export function DebugPanel({
             onChange={(e) => {
               setLookaheadMs(Number(e.target.value));
             }}
-            className="w-full accent-cyan-400"
+            className="w-full accent-[var(--color-accent)]"
           />
         </label>
       </div>
@@ -222,10 +228,10 @@ export function DebugPanel({
         <button
           type="button"
           onClick={onToggleRecord}
-          className={`rounded-lg border px-2.5 py-1 font-medium transition ${
+          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition ${
             isRecording
-              ? "border-red-500/50 bg-red-500/20 text-red-200"
-              : "border-neutral-700 bg-neutral-800 text-neutral-200 hover:bg-neutral-700"
+              ? "border-[var(--color-rose)]/50 bg-[var(--color-rose)]/20 text-[var(--color-paper)]"
+              : "border-[var(--color-hairline)] bg-white/5 text-[var(--color-paper)] hover:bg-white/10"
           }`}
         >
           {isRecording ? `Stop Rec (${String(recordedCount)})` : "Record"}
@@ -234,7 +240,7 @@ export function DebugPanel({
           <button
             type="button"
             onClick={onExportRecording}
-            className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-medium text-cyan-200 hover:bg-cyan-500/25"
+            className="rounded-lg border border-[var(--color-sky)]/40 bg-[var(--color-sky)]/15 px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--color-paper)] hover:bg-[var(--color-sky)]/25"
           >
             Save JSON
           </button>
@@ -243,7 +249,7 @@ export function DebugPanel({
           <button
             type="button"
             onClick={onStopReplay}
-            className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-medium text-amber-200"
+            className="rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/15 px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--color-accent)]"
           >
             Stop Replay
           </button>
@@ -253,7 +259,7 @@ export function DebugPanel({
             onClick={() => {
               fileInputRef.current?.click();
             }}
-            className="rounded-lg border border-neutral-700 bg-neutral-800 px-2.5 py-1 font-medium text-neutral-200 hover:bg-neutral-700"
+            className="rounded-lg border border-[var(--color-hairline)] bg-white/5 px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--color-paper)] hover:bg-white/10"
           >
             Replay JSON
           </button>

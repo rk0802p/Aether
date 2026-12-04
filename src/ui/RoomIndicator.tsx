@@ -11,7 +11,7 @@ export function RoomIndicator() {
 
   return (
     <div
-      className="fixed top-1/2 right-8 z-20 hidden -translate-y-1/2 flex-col items-end gap-3 md:flex"
+      className="hide-landscape-phone fixed top-1/2 right-8 z-20 hidden -translate-y-1/2 flex-col items-end gap-3 md:flex"
       role="group"
       aria-label="Room altitude indicator"
     >

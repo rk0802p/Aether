@@ -79,3 +79,17 @@ body {
     animation: none;
   }
 }
+
+[data-reduced-motion="on"] *,
+[data-reduced-motion="on"] *::before,
+[data-reduced-motion="on"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .hide-landscape-phone {
+    display: none !important;
+  }
+}

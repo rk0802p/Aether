@@ -40,10 +40,11 @@ npm run build        # Production build
 
 ## Measured Metrics
 
-- **Initial JS:** ~85 KB gzipped (`Scene`, `#bench`, and `@mediapipe/tasks-vision` lazy-loaded)
+- **Initial JS:** ~92 KB gzipped (`Scene`, `#bench`, and `@mediapipe/tasks-vision` lazy-loaded)
 - **3D Product Asset:** `485.15 KB` Draco + WebP compressed GLB (`public/assets/product.glb`)
-- **Tests:** 45+ Vitest unit/fixture tests + Playwright E2E smoke test
+- **Tests:** 47 Vitest unit/fixture tests + Playwright E2E smoke test
 - **Benchmark:** Open `/#bench` for the live fixture confusion matrix and engine ms/frame
+- **Developer HUD:** Append `?debug` to the URL and press `D` to inspect FPS, inference latency, and threshold sliders
 - **Lighthouse (landing):** Accessibility `100`, Best Practices `96`
 
 ## Privacy & Licenses
