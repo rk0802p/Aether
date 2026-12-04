@@ -17,6 +17,8 @@ export type HandStore = {
   dwellProgress: number;
   clutchEngaged: boolean;
   clutchProgress: number;
+  ghostActive: boolean;
+  ghostLandmarks: Float32Array;
   scaleFactor: number;
   rotateRad: number;
   lightPos: [number, number, number];
@@ -39,6 +41,8 @@ export const handStore: HandStore = {
   dwellProgress: 0,
   clutchEngaged: false,
   clutchProgress: 0,
+  ghostActive: false,
+  ghostLandmarks: new Float32Array(63),
   scaleFactor: 1,
   rotateRad: 0,
   lightPos: [3, 4, 4],

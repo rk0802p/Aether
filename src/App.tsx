@@ -7,6 +7,12 @@ import { createGestureConfig } from "./gestures/config";
 import { inputBus } from "./input/inputBus";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
+import {
+  downloadCanvasScreenshot,
+  pickSupportedMimeType,
+  startClipRecording,
+  type ClipRecorderHandle,
+} from "./recorder/clipRecorder";
 import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./scene/presets";
 import { handStore, type GestureLabel } from "./store/handStore";
 import { useUiStore } from "./store/uiStore";
@@ -25,6 +31,9 @@ import { SettingsDrawer } from "./ui/SettingsDrawer";
 
 const Scene = lazy(() =>
   import("./scene/Scene").then((m) => ({ default: m.Scene })),
+);
+const BenchmarkPage = lazy(() =>
+  import("./ui/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })),
 );
 
 const ROOM_META = [
@@ -87,6 +96,13 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
+  const [isBenchRoute, setIsBenchRoute] = useState(
+    () => window.location.hash === "#bench",
+  );
+  const [clipRecording, setClipRecording] = useState(false);
+  const [clipUrl, setClipUrl] = useState<string | null>(null);
+  const clipRecorderRef = useRef<ClipRecorderHandle | null>(null);
+  const clipSupported = pickSupportedMimeType() !== null;
 
   const roomIndex = useUiStore((state) => state.roomIndex);
   const materialIndex = useUiStore((state) => state.materialIndex);
@@ -136,6 +152,21 @@ export function App() {
 
   const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
     handsRef.current = frame.hands;
+    const primary = frame.hands[0];
+    if (primary) {
+      handStore.ghostActive = true;
+      for (let i = 0; i < 21; i++) {
+        const lm = primary.landmarks[i];
+        if (!lm) continue;
+        const base = i * 3;
+        handStore.ghostLandmarks[base] = lm.x;
+        handStore.ghostLandmarks[base + 1] = lm.y;
+        handStore.ghostLandmarks[base + 2] = lm.z;
+      }
+    } else {
+      handStore.ghostActive = false;
+    }
+
     const state = engineRef.current.processFrame(frame, (event) => {
       inputBus.emit(event);
     });
@@ -416,9 +447,70 @@ export function App() {
     [],
   );
 
+  useEffect(() => {
+    const onHash = (): void => {
+      setIsBenchRoute(window.location.hash === "#bench");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clipRecorderRef.current?.stop();
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
+    };
+  }, [clipUrl]);
+
+  const handleToggleClip = useCallback(() => {
+    if (clipRecording) {
+      clipRecorderRef.current?.stop();
+      clipRecorderRef.current = null;
+      setClipRecording(false);
+      return;
+    }
+    const canvas = stageRef.current?.querySelector("canvas");
+    if (!canvas) return;
+    if (clipUrl) {
+      URL.revokeObjectURL(clipUrl);
+      setClipUrl(null);
+    }
+    setClipRecording(true);
+    clipRecorderRef.current = startClipRecording(
+      canvas,
+      videoRef.current,
+      () => useUiStore.getState().currentGesture.toUpperCase(),
+      (url) => {
+        clipRecorderRef.current = null;
+        setClipRecording(false);
+        setClipUrl(url);
+      },
+      () => {
+        clipRecorderRef.current = null;
+        setClipRecording(false);
+      },
+    );
+  }, [clipRecording, clipUrl]);
+
   const currentRoom = ROOM_META[roomIndex] ?? ROOM_META[0];
   const activeMaterial = MATERIAL_PRESETS[materialIndex]?.name ?? "";
   const activeLighting = LIGHTING_PRESETS[lightingIndex]?.name ?? "";
+
+  if (isBenchRoute) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-neutral-950 text-xs text-neutral-400">
+            Loading Benchmark...
+          </div>
+        }
+      >
+        <BenchmarkPage />
+      </Suspense>
+    );
+  }
 
   return (
     <div
@@ -483,6 +575,35 @@ export function App() {
               {qualityLevel}
             </span>
           )}
+          {clipSupported && (
+            <button
+              type="button"
+              onClick={handleToggleClip}
+              className={`ml-1 rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                clipRecording
+                  ? "bg-red-500/25 text-red-200 ring-1 ring-red-500/50"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              {clipRecording ? "Stop Clip" : "Record 10s"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const canvas = stageRef.current?.querySelector("canvas");
+              if (canvas) downloadCanvasScreenshot(canvas);
+            }}
+            className="rounded bg-neutral-800 px-2 py-0.5 text-[11px] font-medium text-neutral-300 hover:bg-neutral-700"
+          >
+            Snap
+          </button>
+          <a
+            href="#bench"
+            className="rounded px-1.5 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+          >
+            #bench
+          </a>
         </div>
         <p className="text-xs text-neutral-400">
           {currentRoom.hint}
@@ -550,6 +671,53 @@ export function App() {
           role="status"
         >
           {qualityHint}
+        </div>
+      )}
+
+      {clipUrl && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Recorded clip preview"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4 shadow-2xl">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-neutral-200">
+                10s Clip Preview (on-device)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(clipUrl);
+                  setClipUrl(null);
+                }}
+                className="text-neutral-400 hover:text-neutral-100"
+              >
+                Close
+              </button>
+            </div>
+            <video src={clipUrl} controls autoPlay loop className="w-full rounded-lg bg-black" />
+            <div className="flex gap-2">
+              <a
+                href={clipUrl}
+                download={`aether_clip_${String(Date.now())}.webm`}
+                className="flex-1 rounded-lg bg-cyan-500/20 py-1.5 text-center text-xs font-medium text-cyan-200 hover:bg-cyan-500/30"
+              >
+                Download
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(clipUrl);
+                  setClipUrl(null);
+                }}
+                className="flex-1 rounded-lg border border-neutral-700 bg-neutral-800 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-700"
+              >
+                Retake
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

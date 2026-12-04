@@ -23,6 +23,7 @@ export function SettingsDrawer({
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const showOverlay = useUiStore((state) => state.showOverlay);
+  const showHandGhost = useUiStore((state) => state.showHandGhost);
   const soundEnabled = useUiStore((state) => state.soundEnabled);
   const reducedMotionOverride = useUiStore(
     (state) => state.reducedMotionOverride,
@@ -30,13 +31,14 @@ export function SettingsDrawer({
 
   const setClutchEnabled = useUiStore((state) => state.setClutchEnabled);
   const setShowOverlay = useUiStore((state) => state.setShowOverlay);
+  const setShowHandGhost = useUiStore((state) => state.setShowHandGhost);
   const setSoundEnabled = useUiStore((state) => state.setSoundEnabled);
   const setReducedMotionOverride = useUiStore(
     (state) => state.setReducedMotionOverride,
   );
 
   return (
-    <div className="fixed top-6 right-6 z-30">
+    <div className="fixed top-32 right-6 z-30">
       {!open ? (
         <button
           type="button"
@@ -44,13 +46,13 @@ export function SettingsDrawer({
             setOpen(true);
           }}
           aria-label="Open settings"
-          className="mt-[88px] rounded-lg border border-neutral-800 bg-neutral-900/85 px-3 py-1.5 text-xs font-medium text-neutral-300 shadow-lg backdrop-blur hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none"
+          className="rounded-lg border border-neutral-800 bg-neutral-900/85 px-3 py-1.5 text-xs font-medium text-neutral-300 shadow-lg backdrop-blur hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
           Settings
         </button>
       ) : (
         <aside
-          className="mt-[88px] w-72 space-y-3 rounded-xl border border-neutral-800 bg-neutral-900/95 p-4 text-xs text-neutral-200 shadow-2xl backdrop-blur"
+          className="w-72 space-y-3 rounded-xl border border-neutral-800 bg-neutral-900/95 p-4 text-xs text-neutral-200 shadow-2xl backdrop-blur"
           aria-label="Settings"
         >
           <div className="flex items-center justify-between">
@@ -87,6 +89,18 @@ export function SettingsDrawer({
               checked={showOverlay}
               onChange={(e) => {
                 setShowOverlay(e.target.checked);
+              }}
+              className="accent-cyan-400"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2">
+            <span className="text-neutral-300">3D hand ghost</span>
+            <input
+              type="checkbox"
+              checked={showHandGhost}
+              onChange={(e) => {
+                setShowHandGhost(e.target.checked);
               }}
               className="accent-cyan-400"
             />

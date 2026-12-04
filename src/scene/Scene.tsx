@@ -7,6 +7,7 @@ import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
 import { CameraRig, ROOM_SPACING } from "./CameraRig";
 import { Cursor3D } from "./Cursor3D";
+import { HandGhost } from "./HandGhost";
 import { DEFAULT_LIGHTING, LIGHTING_PRESETS } from "./presets";
 import { Rooms } from "./Rooms";
 
@@ -131,6 +132,7 @@ export function Scene() {
 
         <CameraRig />
         <Rooms />
+        <HandGhost />
         <Cursor3D />
       </Canvas>
     </div>
