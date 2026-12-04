@@ -43,6 +43,11 @@ function DynamicLights() {
         intensity={0.9}
         color={preset.fillColor}
       />
+      <directionalLight
+        position={[0, 3.5, -5]}
+        intensity={1.15}
+        color="#A9C2FF"
+      />
     </>
   );
 }

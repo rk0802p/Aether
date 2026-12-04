@@ -120,16 +120,48 @@ function LightHandle({ roomX }: { roomX: number }) {
   );
 }
 
+const TICK_ANGLES = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6);
+
 function Pedestal({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
+      {/* Outer precision hairline ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.26, 1.29, 64]} />
-        <meshBasicMaterial color="#F6EFE6" transparent opacity={0.18} />
+        <ringGeometry args={[1.32, 1.345, 72]} />
+        <meshBasicMaterial color="#F6EFE6" transparent opacity={0.22} />
       </mesh>
+      {/* Inner calibration ring */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
+        <ringGeometry args={[1.02, 1.032, 64]} />
+        <meshBasicMaterial color="#F6EFE6" transparent opacity={0.1} />
+      </mesh>
+      {/* 12 radial degree ticks (cardinal ticks accented in warm gold) */}
+      {TICK_ANGLES.map((angle, idx) => {
+        const isCardinal = idx % 3 === 0;
+        const radius = 1.24;
+        return (
+          <mesh
+            key={angle}
+            position={[Math.cos(angle) * radius, 0.004, Math.sin(angle) * radius]}
+            rotation={[-Math.PI / 2, 0, -angle]}
+          >
+            <planeGeometry args={[isCardinal ? 0.1 : 0.055, isCardinal ? 0.018 : 0.01]} />
+            <meshBasicMaterial
+              color={isCardinal ? "#F4C99E" : "#F6EFE6"}
+              transparent
+              opacity={isCardinal ? 0.55 : 0.22}
+            />
+          </mesh>
+        );
+      })}
+      {/* Soft layered contact shadow */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-        <circleGeometry args={[1.15, 48]} />
-        <meshBasicMaterial color="#0E1020" transparent opacity={0.45} />
+        <circleGeometry args={[1.22, 48]} />
+        <meshBasicMaterial color="#090B16" transparent opacity={0.28} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.006, 0]}>
+        <circleGeometry args={[0.88, 48]} />
+        <meshBasicMaterial color="#090B16" transparent opacity={0.38} />
       </mesh>
     </group>
   );
