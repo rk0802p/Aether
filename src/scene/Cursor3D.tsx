@@ -11,9 +11,9 @@ const lookaheadScratch: [number, number] = [0, 0];
 const ndcScratch = new THREE.Vector3();
 const dirScratch = new THREE.Vector3();
 const targetWorld = new THREE.Vector3();
-const colorCyan = new THREE.Color("#22d3ee");
-const colorAmber = new THREE.Color("#fbbf24");
-const colorHover = new THREE.Color("#a5f3fc");
+const colorSky = new THREE.Color("#6F96F0");
+const colorAccent = new THREE.Color("#F4C99E");
+const colorHover = new THREE.Color("#F6EFE6");
 
 /**
  * 3D spatial cursor that tracks `handStore.cursorNdc`, tightens on pinch/grab,
@@ -59,10 +59,10 @@ export function Cursor3D() {
 
     if (ringMatRef.current) {
       const targetColor = handStore.isGrabbing
-        ? colorAmber
+        ? colorAccent
         : handStore.isHovering
           ? colorHover
-          : colorCyan;
+          : colorSky;
       ringMatRef.current.color.lerp(targetColor, Math.min(1, delta * 12));
     }
 
@@ -79,18 +79,18 @@ export function Cursor3D() {
         <ringGeometry args={[0.065, 0.085, 32]} />
         <meshBasicMaterial
           ref={ringMatRef}
-          color="#22d3ee"
+          color="#6F96F0"
           transparent
           opacity={0.9}
           depthTest={false}
         />
       </mesh>
       <mesh ref={dwellRef} visible={false}>
-        <circleGeometry args={[0.055, 32]} />
+        <ringGeometry args={[0.036, 0.06, 32]} />
         <meshBasicMaterial
-          color="#22d3ee"
+          color="#F4C99E"
           transparent
-          opacity={0.45}
+          opacity={0.8}
           depthTest={false}
         />
       </mesh>

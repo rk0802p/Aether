@@ -29,6 +29,8 @@ import { Frame } from "./ui/Frame";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { HintBar } from "./ui/HintBar";
+import { LightReadout } from "./ui/LightReadout";
+import { MaterialReadout } from "./ui/MaterialReadout";
 import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
 import { RoomIndicator } from "./ui/RoomIndicator";
@@ -590,6 +592,9 @@ export function App() {
           setCalibrationOpen(false);
         }}
       />
+
+      <MaterialReadout raised={trackingStatus === "ready"} />
+      <LightReadout raised={trackingStatus === "ready"} />
 
       <HintBar />
       <GestureHud />

@@ -57,7 +57,7 @@ function SwatchOrb({
       {selected && (
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.35, 0]}>
           <ringGeometry args={[0.22, 0.28, 32]} />
-          <meshBasicMaterial color="#22d3ee" side={THREE.DoubleSide} />
+          <meshBasicMaterial color="#F4C99E" side={THREE.DoubleSide} />
         </mesh>
       )}
     </Interactable>
@@ -101,11 +101,20 @@ function LightHandle({ roomX }: { roomX: number }) {
       <mesh ref={meshRef} position={[1.5, 1.1, 0.8]}>
         <icosahedronGeometry args={[0.24, 2]} />
         <meshStandardMaterial
-          color="#fef08a"
-          emissive="#facc15"
+          color="#FFE2B8"
+          emissive="#F4C99E"
           emissiveIntensity={hovered || grabbedRef.current ? 1.8 : 1.0}
           roughness={0.2}
         />
+        <mesh>
+          <ringGeometry args={[0.32, 0.34, 48]} />
+          <meshBasicMaterial
+            color="#F4C99E"
+            transparent
+            opacity={hovered || grabbedRef.current ? 0.65 : 0.3}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
       </mesh>
     </Interactable>
   );
@@ -115,12 +124,12 @@ function Pedestal({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.25, 1.3, 64]} />
-        <meshBasicMaterial color="#334155" transparent opacity={0.6} />
+        <ringGeometry args={[1.26, 1.29, 64]} />
+        <meshBasicMaterial color="#F6EFE6" transparent opacity={0.18} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-        <circleGeometry args={[1.1, 48]} />
-        <meshBasicMaterial color="#020617" transparent opacity={0.55} />
+        <circleGeometry args={[1.15, 48]} />
+        <meshBasicMaterial color="#0E1020" transparent opacity={0.45} />
       </mesh>
     </group>
   );
