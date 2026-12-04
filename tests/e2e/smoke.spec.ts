@@ -7,8 +7,8 @@ test.describe("Aether smoke test", () => {
     test.setTimeout(60_000);
     await page.goto("/");
 
-    // Header & 3D canvas render
-    await expect(page.getByRole("banner").getByText("Aether", { exact: true })).toBeVisible();
+    // Room navigation & 3D canvas render
+    await expect(page.getByRole("navigation", { name: "Rooms" })).toBeVisible();
     await expect(page.getByRole("img", { name: /Interactive 3D product showcase/i })).toBeVisible();
 
     // Onboarding renders and can be skipped

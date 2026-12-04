@@ -1,9 +1,10 @@
-import { useState } from "react";
 import { clearCalibration } from "../calibration";
 import { GESTURE_CONFIG } from "../gestures/config";
 import { useUiStore, type ReducedMotionOverride } from "../store/uiStore";
 
 export type SettingsDrawerProps = {
+  open: boolean;
+  onClose: () => void;
   onOpenCalibration: () => void;
   onResetCalibration: (pinchEnter: number, pinchExit: number) => void;
   onStopCamera: () => void;
@@ -14,11 +15,12 @@ export type SettingsDrawerProps = {
  * clutch mode, hand overlay visibility, reduced motion override, and recalibration.
  */
 export function SettingsDrawer({
+  open,
+  onClose,
   onOpenCalibration,
   onResetCalibration,
   onStopCamera,
 }: SettingsDrawerProps) {
-  const [open, setOpen] = useState(false);
 
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
@@ -37,38 +39,26 @@ export function SettingsDrawer({
     (state) => state.setReducedMotionOverride,
   );
 
+  if (!open) return null;
+
   return (
-    <div className="fixed top-32 right-6 z-30">
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(true);
-          }}
-          aria-label="Open settings"
-          className="rounded-lg border border-neutral-800 bg-neutral-900/85 px-3 py-1.5 text-xs font-medium text-neutral-300 shadow-lg backdrop-blur hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none"
-        >
-          Settings
-        </button>
-      ) : (
-        <aside
-          className="w-72 space-y-3 rounded-xl border border-neutral-800 bg-neutral-900/95 p-4 text-xs text-neutral-200 shadow-2xl backdrop-blur"
-          aria-label="Settings"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-semibold tracking-wider text-neutral-400 uppercase">
-              Settings
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-              }}
-              className="rounded px-1.5 py-0.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-            >
-              Close
-            </button>
-          </div>
+    <div className="fixed top-20 right-5 z-30 sm:right-9">
+      <aside
+        className="w-72 space-y-3 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass-dark)] p-4 text-xs text-[var(--color-paper)] shadow-2xl backdrop-blur-[18px]"
+        aria-label="Settings"
+      >
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+            Settings
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-1.5 py-0.5 text-[var(--color-paper-dim)] hover:bg-white/10 hover:text-[var(--color-paper)]"
+          >
+            Close
+          </button>
+        </div>
 
           <label className="flex items-center justify-between gap-2">
             <span className="text-neutral-300">Engage clutch (palm hold)</span>
@@ -140,7 +130,7 @@ export function SettingsDrawer({
               type="button"
               disabled={trackingStatus !== "ready"}
               onClick={() => {
-                setOpen(false);
+                onClose();
                 onOpenCalibration();
               }}
               className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
@@ -165,7 +155,7 @@ export function SettingsDrawer({
                 type="button"
                 onClick={() => {
                   onStopCamera();
-                  setOpen(false);
+                  onClose();
                 }}
                 className="rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1 font-medium text-red-200 hover:bg-red-500/25"
               >
@@ -173,8 +163,7 @@ export function SettingsDrawer({
               </button>
             )}
           </div>
-        </aside>
-      )}
+      </aside>
     </div>
   );
 }

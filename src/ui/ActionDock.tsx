@@ -1,0 +1,122 @@
+import { useEffect, useState } from "react";
+import { useUiStore } from "../store/uiStore";
+
+export type ActionDockProps = {
+  clipSupported: boolean;
+  clipRecording: boolean;
+  onSnap: () => void;
+  onToggleClip: () => void;
+  onOpenSettings: () => void;
+};
+
+/**
+ * Bottom-right vertical icon dock for Snap, 10s Clip Record, Settings, and #bench.
+ * Uses inline SVGs and 44px touch targets.
+ */
+export function ActionDock({
+  clipSupported,
+  clipRecording,
+  onSnap,
+  onToggleClip,
+  onOpenSettings,
+}: ActionDockProps) {
+  const qualityTier = useUiStore((state) => state.qualityTier);
+  const [secondsLeft, setSecondsLeft] = useState(10);
+
+  useEffect(() => {
+    if (!clipRecording) {
+      setSecondsLeft(10);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setSecondsLeft((s) => Math.max(1, s - 1));
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [clipRecording]);
+
+  const glassClass =
+    qualityTier === "low"
+      ? "bg-[var(--color-glass-dark)]"
+      : qualityTier === "medium"
+        ? "bg-[var(--color-glass)] backdrop-blur-sm"
+        : "bg-[var(--color-glass)] backdrop-blur-[18px]";
+
+  const btnBase =
+    "relative flex h-11 w-11 items-center justify-center rounded-[12px] text-[var(--color-paper-dim)] transition-colors duration-150 hover:bg-white/10 hover:text-[var(--color-paper)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none";
+
+  return (
+    <div
+      className={`fixed right-5 bottom-12 z-20 flex flex-col gap-1 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] p-1 sm:right-9 sm:bottom-14 ${glassClass}`}
+      role="toolbar"
+      aria-label="Showcase actions"
+    >
+      <button
+        type="button"
+        onClick={onSnap}
+        title="Save PNG snapshot"
+        aria-label="Save PNG snapshot"
+        className={btnBase}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+
+      {clipSupported && (
+        <button
+          type="button"
+          onClick={onToggleClip}
+          title={clipRecording ? "Stop 10s recording" : "Record 10s clip"}
+          aria-label={clipRecording ? "Stop 10s recording" : "Record 10s clip"}
+          className={`${btnBase} ${
+            clipRecording ? "text-[var(--color-rose)] hover:text-[var(--color-rose)]" : ""
+          }`}
+        >
+          {clipRecording ? (
+            <span className="flex flex-col items-center justify-center gap-0.5">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--color-rose)]" />
+              <span className="font-mono text-[9px] tabular-nums leading-none">
+                {secondsLeft}s
+              </span>
+            </span>
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+            </svg>
+          )}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        title="Settings"
+        aria-label="Open settings"
+        className={btnBase}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+
+      <a
+        href="#bench"
+        title="Gesture benchmark"
+        aria-label="Open gesture benchmark"
+        className={btnBase}
+      >
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 3v18h18" />
+          <path d="M18 17V9" />
+          <path d="M13 17V5" />
+          <path d="M8 17v-3" />
+        </svg>
+      </a>
+    </div>
+  );
+}

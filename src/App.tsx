@@ -21,14 +21,17 @@ import { createHandLandmarker } from "./tracking/handLandmarker";
 import { createQualitySampler } from "./tracking/quality";
 import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "./tracking/types";
+import { ActionDock } from "./ui/ActionDock";
 import { Backdrop } from "./ui/Backdrop";
 import { CalibrationModal } from "./ui/CalibrationModal";
+import { CameraChip } from "./ui/CameraChip";
 import { DebugPanel, type RecordedFrame } from "./ui/DebugPanel";
 import { Frame } from "./ui/Frame";
 import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { Onboarding } from "./ui/Onboarding";
-import { PermissionGate } from "./ui/PermissionGate";
+import { RoomIndicator } from "./ui/RoomIndicator";
+import { RoomTabs } from "./ui/RoomTabs";
 import { SettingsDrawer } from "./ui/SettingsDrawer";
 
 const Scene = lazy(() =>
@@ -95,6 +98,7 @@ export function App() {
   const [handDetected, setHandDetected] = useState(false);
   const [showLostHint, setShowLostHint] = useState(false);
   const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
@@ -113,7 +117,6 @@ export function App() {
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
   const clutchEngaged = useUiStore((state) => state.clutchEngaged);
   const showOverlay = useUiStore((state) => state.showOverlay);
-  const qualityLevel = useUiStore((state) => state.qualityLevel);
   const qualityHint = useUiStore((state) => state.qualityHint);
 
   useEffect(() => {
@@ -547,78 +550,19 @@ export function App() {
         handsRef={handsRef}
       />
 
-      <header className="fixed top-6 left-6 z-20 max-w-lg space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-4 py-3 backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold tracking-wider text-neutral-300 uppercase">
-            Aether
-          </span>
-          {ROOM_META.map((room, idx) => (
-            <button
-              key={room.name}
-              type="button"
-              onClick={() => {
-                useUiStore.getState().setRoomIndex(idx);
-              }}
-              className={`rounded-md px-2.5 py-0.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none ${
-                roomIndex === idx
-                  ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/40"
-                  : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-              }`}
-            >
-              {room.name}
-            </button>
-          ))}
-          {trackingStatus === "ready" && (
-            <span
-              className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-                qualityLevel === "good"
-                  ? "bg-emerald-500/15 text-emerald-300"
-                  : qualityLevel === "fair"
-                    ? "bg-amber-500/15 text-amber-300"
-                    : "bg-red-500/20 text-red-200"
-              }`}
-            >
-              {qualityLevel}
-            </span>
-          )}
-          {clipSupported && (
-            <button
-              type="button"
-              onClick={handleToggleClip}
-              className={`ml-1 rounded px-2 py-0.5 text-[11px] font-medium transition ${
-                clipRecording
-                  ? "bg-red-500/25 text-red-200 ring-1 ring-red-500/50"
-                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-              }`}
-            >
-              {clipRecording ? "Stop Clip" : "Record 10s"}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              const canvas = stageRef.current?.querySelector("canvas");
-              if (canvas) downloadCanvasScreenshot(canvas);
-            }}
-            className="rounded bg-neutral-800 px-2 py-0.5 text-[11px] font-medium text-neutral-300 hover:bg-neutral-700"
-          >
-            Snap
-          </button>
-          <a
-            href="#bench"
-            className="rounded px-1.5 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-          >
-            #bench
-          </a>
-        </div>
-        <p className="text-xs text-neutral-400">
-          {currentRoom.hint}
-          {roomIndex === 1 && activeMaterial ? ` · ${activeMaterial}` : ""}
-          {roomIndex === 2 && activeLighting ? ` · ${activeLighting}` : ""}
-        </p>
-      </header>
+      <RoomTabs />
+      <RoomIndicator />
 
-      <PermissionGate
+      <p
+        aria-live="polite"
+        className="pointer-events-none fixed top-[74px] left-1/2 z-20 hidden -translate-x-1/2 font-mono text-[11px] text-[var(--color-paper-dim)] sm:top-[92px] md:block"
+      >
+        {currentRoom.hint}
+        {roomIndex === 1 && activeMaterial ? ` · ${activeMaterial}` : ""}
+        {roomIndex === 2 && activeLighting ? ` · ${activeLighting}` : ""}
+      </p>
+
+      <CameraChip
         status={trackingStatus}
         errorMessage={errorMessage}
         onStartCamera={handleStartCamera}
@@ -627,7 +571,24 @@ export function App() {
         }}
       />
 
+      <ActionDock
+        clipSupported={clipSupported}
+        clipRecording={clipRecording}
+        onSnap={() => {
+          const canvas = stageRef.current?.querySelector("canvas");
+          if (canvas) downloadCanvasScreenshot(canvas);
+        }}
+        onToggleClip={handleToggleClip}
+        onOpenSettings={() => {
+          setSettingsOpen((prev) => !prev);
+        }}
+      />
+
       <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => {
+          setSettingsOpen(false);
+        }}
         onOpenCalibration={() => {
           setCalibrationOpen(true);
         }}
