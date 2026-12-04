@@ -661,15 +661,17 @@ export function App() {
       />
       <Backdrop />
 
-      <Suspense
-        fallback={
-          <div className="fixed inset-0 z-0 flex items-center justify-center text-xs tracking-wider text-[var(--color-paper-dim)] uppercase">
-            Loading 3D Showcase...
-          </div>
-        }
-      >
-        <Scene />
-      </Suspense>
+      {!welcomeOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-0 flex items-center justify-center text-xs tracking-wider text-[var(--color-paper-dim)] uppercase">
+              Loading 3D Showcase...
+            </div>
+          }
+        >
+          <Scene />
+        </Suspense>
+      )}
 
       <Frame />
 
