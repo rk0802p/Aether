@@ -21,6 +21,21 @@ export function getTargetInferenceIntervalMs(avgInferenceMs: number): number {
   return 1000 / 30;
 }
 
+/**
+ * When synchronous inference exceeds the target frame budget, enforce a short
+ * cooldown so the main thread can process clicks, keyboard input, and paint
+ * instead of entering a back-to-back blocking loop.
+ */
+export function computeSlowFrameCooldownMs(
+  inferenceMs: number,
+  targetIntervalMs: number,
+): number {
+  if (inferenceMs <= targetIntervalMs) {
+    return 0;
+  }
+  return Math.min(Math.max(16, inferenceMs * 0.25), 50);
+}
+
 export type FrameThrottleInput = {
   useRVFC: boolean;
   currentVideoTime: number;
@@ -99,6 +114,7 @@ export function startTrackingLoop(
   let lastTimestampMs = 0;
   let lastVideoTime = -1;
   let lastInferenceMs = 0;
+  let nextInferenceAfterMs = 0;
   let emaInferenceMs = 0;
 
   const processFrame = (metadata?: VideoFrameCallbackMetadata): void => {
@@ -110,6 +126,7 @@ export function startTrackingLoop(
       const targetIntervalMs = getTargetInferenceIntervalMs(emaInferenceMs);
       // Avoid duplicate inference on the same video frame and throttle with jitter tolerance.
       if (
+        now >= nextInferenceAfterMs &&
         shouldProcessVideoFrame({
           useRVFC,
           currentVideoTime,
@@ -126,7 +143,10 @@ export function startTrackingLoop(
 
         const t0 = performance.now();
         const result = landmarker.detectForVideo(video, ts);
-        const inferenceMs = performance.now() - t0;
+        const doneMs = performance.now();
+        const inferenceMs = doneMs - t0;
+        const cooldownMs = computeSlowFrameCooldownMs(inferenceMs, targetIntervalMs);
+        nextInferenceAfterMs = cooldownMs > 0 ? doneMs + cooldownMs : 0;
         emaInferenceMs =
           emaInferenceMs === 0
             ? inferenceMs

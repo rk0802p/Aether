@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { scoreImageQuality } from "../../src/tracking/quality";
 import {
+  computeSlowFrameCooldownMs,
   getTargetInferenceIntervalMs,
   shouldProcessVideoFrame,
 } from "../../src/tracking/trackingLoop";
@@ -42,6 +43,19 @@ describe("getTargetInferenceIntervalMs", () => {
     expect(getTargetInferenceIntervalMs(8)).toBeCloseTo(1000 / 30);
     expect(getTargetInferenceIntervalMs(22)).toBeCloseTo(1000 / 20);
     expect(getTargetInferenceIntervalMs(32)).toBeCloseTo(1000 / 15);
+  });
+});
+
+describe("computeSlowFrameCooldownMs", () => {
+  it("returns 0 when inference finishes within the target budget", () => {
+    expect(computeSlowFrameCooldownMs(20, 33.3)).toBe(0);
+    expect(computeSlowFrameCooldownMs(66.7, 66.7)).toBe(0);
+  });
+
+  it("yields a bounded cooldown when inference exceeds the target budget", () => {
+    expect(computeSlowFrameCooldownMs(80, 66.7)).toBe(20);
+    expect(computeSlowFrameCooldownMs(70, 66.7)).toBe(17.5);
+    expect(computeSlowFrameCooldownMs(400, 66.7)).toBe(50);
   });
 });
 

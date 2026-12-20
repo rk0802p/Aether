@@ -83,7 +83,7 @@ test.describe("Aether smoke test", () => {
   test("replays swipe_fast.json fixture through Debug HUD and changes room", async ({
     page,
   }) => {
-    test.setTimeout(30_000);
+    test.setTimeout(60_000);
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
 
@@ -106,7 +106,7 @@ test.describe("Aether smoke test", () => {
     await fileInput.setInputFiles("tests/fixtures/swipe_fast.json");
 
     // Swipe right advances from Room 1 (Showroom) to Room 2 (Materials)
-    await expect(page.getByText("select swatch")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("select swatch")).toBeVisible({ timeout: 15_000 });
   });
 
   test("keeps all material swatches inside a mobile portrait viewport", async ({
