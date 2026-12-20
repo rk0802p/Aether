@@ -141,6 +141,10 @@ export function startTrackingLoop(
         frame.hands.length = 0;
 
         const count = Math.min(result.landmarks.length, MAX_HANDS);
+        if (count === 0) {
+          handStore.rawHandedness = "--";
+          handStore.correctedHandedness = "--";
+        }
         for (let h = 0; h < count; h++) {
           const rawHand = result.landmarks[h];
           const targetHand = handPool[h];
@@ -149,7 +153,12 @@ export function startTrackingLoop(
           const handednessLabel = result.handedness[h]?.[0]?.categoryName;
           const rawHandedness: Handedness = handednessLabel === "Left" ? "Left" : "Right";
           // Raw camera video is fed un-mirrored; CSS only mirrors the preview element.
-          targetHand.handedness = mapHandedness(rawHandedness, false);
+          const corrected = mapHandedness(rawHandedness, false);
+          targetHand.handedness = corrected;
+          if (h === 0) {
+            handStore.rawHandedness = rawHandedness;
+            handStore.correctedHandedness = corrected;
+          }
 
           const lmCount = Math.min(rawHand.length, LANDMARKS_PER_HAND);
           for (let i = 0; i < lmCount; i++) {

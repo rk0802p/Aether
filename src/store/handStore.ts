@@ -28,6 +28,8 @@ export type HandStore = {
   latencyMs: number;
   latencySource: "rvfc" | "est";
   renderedFrames: number;
+  rawHandedness: "Left" | "Right" | "--";
+  correctedHandedness: "Left" | "Right" | "--";
 };
 
 /**
@@ -54,4 +56,6 @@ export const handStore: HandStore = {
   latencyMs: 0,
   latencySource: "est",
   renderedFrames: 0,
+  rawHandedness: "--",
+  correctedHandedness: "--",
 };
