@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { analyzeBundleGraph } from "./check-bundle-graph.mjs";
 
 const root = process.cwd();
 const checkOnly = process.argv.includes("--check");
@@ -46,8 +47,8 @@ function withinTolerance(actual, documented, tol = SIZE_TOLERANCE_PCT) {
 const distAssetsDir = path.join(root, "dist/assets");
 const assetFiles = fs.existsSync(distAssetsDir) ? fs.readdirSync(distAssetsDir) : [];
 const jsFiles = assetFiles.filter((f) => f.endsWith(".js"));
-const indexJs = jsFiles.find((f) => f.startsWith("index-"));
-const entryChunkGzipNum = indexJs ? (getGzipSizeKb(path.join(distAssetsDir, indexJs)) ?? 0) : 0;
+const { totalGzipKb: firstPaintGzipNum, closure } = analyzeBundleGraph();
+const firstPaintChunks = Array.from(closure.keys()).join(", ");
 const totalJsGzipNum = jsFiles.reduce(
   (sum, f) => sum + (getGzipSizeKb(path.join(distAssetsDir, f)) ?? 0),
   0,
@@ -57,7 +58,7 @@ const modelTaskNum = getFileSizeKb(path.join(root, "public/models/hand_landmarke
 const unitTestCount = countUnitTests(path.join(root, "tests/unit"));
 
 const metrics = {
-  entryChunkGzipKb: entryChunkGzipNum.toFixed(2),
+  firstPaintGzipKb: firstPaintGzipNum.toFixed(2),
   totalJsGzipKb: totalJsGzipNum.toFixed(2),
   productGlbKb: productGlbNum.toFixed(1),
   modelTaskKb: modelTaskNum.toFixed(1),
@@ -70,7 +71,7 @@ const startMarker = "<!-- METRICS:START -->";
 const endMarker = "<!-- METRICS:END -->";
 const block = [
   startMarker,
-  `- **Entry chunk (gzip):** \`${metrics.entryChunkGzipKb} kB\` (lazy \`Scene\`, \`three\`, \`r3f\`, \`drei\`, \`#bench\`, and \`@mediapipe/tasks-vision\` excluded from first-paint \`modulepreload\`)`,
+  `- **First-paint JS (static closure, gzip):** \`${metrics.firstPaintGzipKb} kB\` (\`${firstPaintChunks}\`; lazy \`Scene\`, \`three\`, \`r3f\`, \`drei\`, \`#bench\`, and \`@mediapipe/tasks-vision\` excluded)`,
   `- **Total JS (all chunks, gzip):** \`${metrics.totalJsGzipKb} kB\``,
   `- **Hero 3D asset (\`public/assets/product.glb\`):** \`${metrics.productGlbKb} kB\` (Draco + WebP compressed GLB)`,
   `- **HandLandmarker model (\`public/models/hand_landmarker.task\`):** \`${metrics.modelTaskKb} kB\``,
@@ -98,7 +99,7 @@ for (const rel of ["README.md", "docs/CASE_STUDY.md"]) {
       staleCount += 1;
     }
     const sizeChecks = [
-      ["entry chunk gzip", entryChunkGzipNum, extractNumber(section, /Entry chunk \(gzip\):\*\*\s*`([\d.]+)\s*kB`/)],
+      ["first-paint JS gzip", firstPaintGzipNum, extractNumber(section, /First-paint JS \(static closure, gzip\):\*\*\s*`([\d.]+)\s*kB`/)],
       ["total JS gzip", totalJsGzipNum, extractNumber(section, /Total JS \(all chunks, gzip\):\*\*\s*`([\d.]+)\s*kB`/)],
       ["product.glb", productGlbNum, extractNumber(section, /product\.glb`?\):\*\*\s*`([\d.]+)\s*kB`/)],
       ["hand_landmarker.task", modelTaskNum, extractNumber(section, /hand_landmarker\.task`?\):\*\*\s*`([\d.]+)\s*kB`/)],

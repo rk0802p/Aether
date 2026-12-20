@@ -81,9 +81,22 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/three/")) return "three";
-          if (id.includes("node_modules/@react-three/fiber/")) return "r3f";
-          if (id.includes("node_modules/@react-three/drei/")) return "drei";
+          const norm = id.replace(/\\/g, "/");
+          if (
+            norm.includes("vite/preload-helper") ||
+            norm.includes("vite/modulepreload-polyfill") ||
+            norm.includes("node_modules/react/") ||
+            norm.includes("node_modules/react-dom/") ||
+            norm.includes("node_modules/scheduler/") ||
+            norm.includes("node_modules/zustand/") ||
+            norm.includes("node_modules/use-sync-external-store/") ||
+            norm.includes("node_modules/@babel/runtime/")
+          ) {
+            return "vendor";
+          }
+          if (norm.includes("node_modules/three/")) return "three";
+          if (norm.includes("node_modules/@react-three/fiber/")) return "r3f";
+          if (norm.includes("node_modules/@react-three/drei/")) return "drei";
           return undefined;
         },
       },
