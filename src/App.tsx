@@ -5,7 +5,6 @@ import { loadCalibration } from "./calibration";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
 import { inputBus } from "./input/inputBus";
-import { computeLookahead } from "./input/lookahead";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
 import { formatLookHash, parseLookHash } from "./lib/shareLook";
@@ -50,7 +49,6 @@ import { SettingsDrawer } from "./ui/SettingsDrawer";
 
 const MAX_CUSTOM_MODEL_BYTES = 50 * 1024 * 1024;
 const MAX_RECORDED_FRAMES = 3600;
-const cursorLookaheadScratch: [number, number] = [0, 0];
 
 const Scene = lazy(() =>
   import("./scene/Scene").then((m) => ({ default: m.Scene })),
@@ -478,24 +476,11 @@ export function App() {
       const now = performance.now();
       const dtSec = Math.max((now - lastCursorMs) / 1000, 0.008);
       lastCursorMs = now;
-      const vx = (ndc[0] - handStore.cursorNdc[0]) / dtSec;
-      const vy = (ndc[1] - handStore.cursorNdc[1]) / dtSec;
-      handStore.cursorVelNdc[0] = vx;
-      handStore.cursorVelNdc[1] = vy;
-
-      // Single unified cursor point: OneEuro (from engine) + optional lookahead.
-      const lookaheadMs = useUiStore.getState().lookaheadMs;
-      computeLookahead(
-        ndc[0],
-        ndc[1],
-        vx,
-        vy,
-        lookaheadMs,
-        lookaheadMs > 0,
-        cursorLookaheadScratch,
-      );
-      handStore.cursorNdc[0] = cursorLookaheadScratch[0];
-      handStore.cursorNdc[1] = cursorLookaheadScratch[1];
+      handStore.cursorVelNdc[0] = (ndc[0] - handStore.cursorNdc[0]) / dtSec;
+      handStore.cursorVelNdc[1] = (ndc[1] - handStore.cursorNdc[1]) / dtSec;
+      // Keep handStore.cursorNdc as the filtered, NON-predicted point for hit-testing & select.
+      handStore.cursorNdc[0] = ndc[0];
+      handStore.cursorNdc[1] = ndc[1];
     };
 
     const unsubscribeBus = inputBus.subscribe((event) => {

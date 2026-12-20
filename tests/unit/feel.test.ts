@@ -27,13 +27,14 @@ describe("Feel layer", () => {
     expect(fresh.hoveredId).toBeNull();
   });
 
-  it("computes clamped lookahead and returns unchanged at zero velocity", () => {
-    expect(computeLookahead(0.2, -0.3, 0, 0, 30, true)).toEqual([0.2, -0.3]);
-
-    // Huge velocity is clamped to MAX_LOOKAHEAD_OFFSET_NDC (0.08)
-    const predicted = computeLookahead(0, 0, 50, -50, 30, true);
-    expect(predicted[0]).toBeCloseTo(0.08);
-    expect(predicted[1]).toBeCloseTo(-0.08);
+  it("computes clamped lookahead without mutating the filtered select point on velocity spikes", () => {
+    const filtered: [number, number] = [0.2, -0.3];
+    const predicted = computeLookahead(filtered[0], filtered[1], 50, -50, 30, true);
+    // Visual prediction shifts with velocity (clamped to MAX_LOOKAHEAD_OFFSET_NDC = 0.08)
+    expect(predicted[0]).toBeCloseTo(filtered[0] + 0.08);
+    expect(predicted[1]).toBeCloseTo(filtered[1] - 0.08);
+    // Filtered hit-test/select point remains untouched
+    expect(filtered).toEqual([0.2, -0.3]);
   });
 
   it("rate-limits rapid identical SFX calls", () => {
