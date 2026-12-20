@@ -26,7 +26,11 @@ import {
 } from "./tracking/camera";
 import { createHandLandmarker } from "./tracking/handLandmarker";
 import { createQualitySampler } from "./tracking/quality";
-import { startTrackingLoop, type TrackingLoopHandle } from "./tracking/trackingLoop";
+import {
+  createTrackingSessionController,
+  type TrackingSessionController,
+} from "./tracking/sessionController";
+import { startTrackingLoop } from "./tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "./tracking/types";
 import { ActionDock } from "./ui/ActionDock";
 import { Backdrop } from "./ui/Backdrop";
@@ -101,12 +105,8 @@ export function App() {
   const recordedFramesRef = useRef<RecordedFrame[]>([]);
   const replayTimerRef = useRef<number | null>(null);
 
-  const sessionRef = useRef<{
-    camera: CameraSession | null;
-    landmarker: HandLandmarker | null;
-    loop: TrackingLoopHandle | null;
-    sessionId: number;
-  }>({ camera: null, landmarker: null, loop: null, sessionId: 0 });
+  const sessionControllerRef = useRef<TrackingSessionController | null>(null);
+  const pendingDeviceIdRef = useRef<string | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [handDetected, setHandDetected] = useState(false);
@@ -287,15 +287,19 @@ export function App() {
     }
   }, []);
 
-  const stopTracking = useCallback((nextStatus: "idle" | "lost" = "idle") => {
-    const s = sessionRef.current;
-    s.sessionId += 1;
-    s.loop?.stop();
-    s.loop = null;
-    s.camera?.stop();
-    s.camera = null;
-    s.landmarker?.close();
-    s.landmarker = null;
+  const refreshCameraDevices = useCallback(async () => {
+    const devices = await listCameraDevices();
+    setCameraDevices(devices);
+  }, []);
+
+  useEffect(() => {
+    void refreshCameraDevices();
+    return subscribeCameraDeviceChange(() => {
+      void refreshCameraDevices();
+    });
+  }, [refreshCameraDevices]);
+
+  const resetTrackingUiState = useCallback((nextStatus: "idle" | "lost") => {
     handsRef.current = [];
     handStore.dwellProgress = 0;
     handStore.clutchProgress = 0;
@@ -304,8 +308,69 @@ export function App() {
     lastGestureRef.current = "none";
     useUiStore.getState().setCurrentGesture("none");
     useUiStore.getState().setQuality("good", null);
+    if (nextStatus === "lost") {
+      setErrorMessage("Camera disconnected. Using mouse/touch fallback.");
+    }
     useUiStore.getState().setTrackingStatus(nextStatus);
   }, []);
+
+  const ensureSessionController = useCallback((): TrackingSessionController => {
+    sessionControllerRef.current ??= createTrackingSessionController<
+      CameraSession,
+      HandLandmarker
+    >({
+      startCamera: (onDisconnect) => {
+        const video = videoRef.current;
+        if (!video) {
+          return Promise.resolve({
+            ok: false,
+            reason: "Video element not ready.",
+            status: "unavailable",
+          });
+        }
+        return startCamera(video, onDisconnect, pendingDeviceIdRef.current);
+      },
+      createLandmarker: () => createHandLandmarker(),
+      startLoop: (landmarker, isCurrent) => {
+        const video = videoRef.current;
+        if (!video) {
+          return { stop: () => undefined };
+        }
+        return startTrackingLoop(video, landmarker, (frame) => {
+          if (!isCurrent()) return;
+          processTrackedFrame(frame, true);
+        });
+      },
+      onReady: () => {
+        void refreshCameraDevices();
+        useUiStore.getState().setTrackingStatus("ready");
+      },
+      onCameraError: (reason, status) => {
+        setErrorMessage(reason);
+        useUiStore.getState().setTrackingStatus(status);
+      },
+      onInitError: (error) => {
+        log.error("Failed to initialize hand tracking", error);
+        setErrorMessage("Failed to initialize hand tracking model.");
+        useUiStore.getState().setTrackingStatus("unavailable");
+      },
+      onStop: (nextStatus) => {
+        resetTrackingUiState(nextStatus);
+      },
+    });
+    return sessionControllerRef.current;
+  }, [processTrackedFrame, refreshCameraDevices, resetTrackingUiState]);
+
+  const stopTracking = useCallback(
+    (nextStatus: "idle" | "lost" = "idle") => {
+      if (sessionControllerRef.current) {
+        sessionControllerRef.current.stop(nextStatus);
+      } else {
+        resetTrackingUiState(nextStatus);
+      }
+    },
+    [resetTrackingUiState],
+  );
 
   const stopReplay = useCallback(() => {
     if (replayTimerRef.current !== null) {
@@ -320,82 +385,20 @@ export function App() {
     setIsReplaying(false);
   }, []);
 
-  const refreshCameraDevices = useCallback(async () => {
-    const devices = await listCameraDevices();
-    setCameraDevices(devices);
-  }, []);
-
-  useEffect(() => {
-    void refreshCameraDevices();
-    return subscribeCameraDeviceChange(() => {
-      void refreshCameraDevices();
-    });
-  }, [refreshCameraDevices]);
-
   const handleStartCamera = useCallback(
     (overrideDeviceId?: string | null) => {
-      const video = videoRef.current;
-      if (!video) return;
-
-      const deviceId =
+      if (!videoRef.current) return;
+      pendingDeviceIdRef.current =
         overrideDeviceId !== undefined
           ? overrideDeviceId
           : useUiStore.getState().selectedCameraId;
 
       stopReplay();
-      stopTracking("idle");
-      const currentSessionId = sessionRef.current.sessionId + 1;
-      sessionRef.current.sessionId = currentSessionId;
       setErrorMessage(null);
       useUiStore.getState().setTrackingStatus("requesting");
-
-      void (async () => {
-        try {
-          const [camResult, landmarker] = await Promise.all([
-            startCamera(
-              video,
-              () => {
-                if (sessionRef.current.sessionId !== currentSessionId) return;
-                setErrorMessage("Camera disconnected. Using mouse/touch fallback.");
-                stopTracking("lost");
-              },
-              deviceId,
-            ),
-            createHandLandmarker(),
-          ]);
-
-          if (sessionRef.current.sessionId !== currentSessionId) {
-            if (camResult.ok) camResult.session.stop();
-            landmarker.close();
-            return;
-          }
-
-          if (!camResult.ok) {
-            landmarker.close();
-            setErrorMessage(camResult.reason);
-            useUiStore.getState().setTrackingStatus(camResult.status);
-            return;
-          }
-
-          void refreshCameraDevices();
-          sessionRef.current.camera = camResult.session;
-          sessionRef.current.landmarker = landmarker;
-          sessionRef.current.loop = startTrackingLoop(video, landmarker, (frame) => {
-            if (sessionRef.current.sessionId !== currentSessionId) return;
-            processTrackedFrame(frame, true);
-          });
-          useUiStore.getState().setTrackingStatus("ready");
-        } catch (error) {
-          log.error("Failed to initialize hand tracking", error);
-          if (sessionRef.current.sessionId === currentSessionId) {
-            setErrorMessage("Failed to initialize hand tracking model.");
-            stopTracking("idle");
-            useUiStore.getState().setTrackingStatus("unavailable");
-          }
-        }
-      })();
+      void ensureSessionController().start();
     },
-    [processTrackedFrame, refreshCameraDevices, stopReplay, stopTracking],
+    [ensureSessionController, stopReplay],
   );
 
   const handleToggleRecord = useCallback(() => {

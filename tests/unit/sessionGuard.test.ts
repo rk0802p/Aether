@@ -57,7 +57,7 @@ describe("createTrackingSessionController", () => {
   it("ignores stale disconnect callback after restart", async () => {
     const disconnects: Array<() => void> = [];
     const ctrl = createTrackingSessionController({
-      startCamera: (onDisconnect) => {
+      startCamera: (onDisconnect): Promise<StartCameraResult> => {
         disconnects.push(onDisconnect);
         return Promise.resolve({ ok: true, session: { stop: vi.fn() } });
       },
@@ -73,5 +73,38 @@ describe("createTrackingSessionController", () => {
     await ctrl.start();
     disconnects[0]?.();
     expect(ctrl.getActiveCounts()).toEqual({ cameras: 1, landmarkers: 1, loops: 1 });
+  });
+
+  it("stops active resources and reports lost on current camera disconnect", async () => {
+    const camStop = vi.fn();
+    const lmClose = vi.fn();
+    const loopStop = vi.fn();
+    const onStop = vi.fn();
+    const disconnects: Array<() => void> = [];
+
+    const ctrl = createTrackingSessionController({
+      startCamera: (onDisconnect): Promise<StartCameraResult> => {
+        disconnects.push(onDisconnect);
+        return Promise.resolve({ ok: true, session: { stop: camStop } });
+      },
+      createLandmarker: () => Promise.resolve({ close: lmClose }),
+      startLoop: () => ({ stop: loopStop }),
+      onReady: vi.fn(),
+      onCameraError: vi.fn(),
+      onInitError: vi.fn(),
+      onStop,
+    });
+
+    await ctrl.start();
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 1, landmarkers: 1, loops: 1 });
+
+    onStop.mockClear();
+    disconnects[0]?.();
+
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 0, landmarkers: 0, loops: 0 });
+    expect(camStop).toHaveBeenCalledTimes(1);
+    expect(lmClose).toHaveBeenCalledTimes(1);
+    expect(loopStop).toHaveBeenCalledTimes(1);
+    expect(onStop).toHaveBeenCalledWith("lost");
   });
 });

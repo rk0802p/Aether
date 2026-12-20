@@ -10,15 +10,18 @@ export type ManagedTrackingLoop = {
   stop: () => void;
 };
 
-export type StartCameraResult =
-  | { ok: true; session: ManagedCameraSession }
+export type StartCameraResult<TCam extends ManagedCameraSession = ManagedCameraSession> =
+  | { ok: true; session: TCam }
   | { ok: false; reason: string; status: "denied" | "unavailable" | "lost" };
 
-export type SessionControllerDeps = {
-  startCamera: (onDisconnect: () => void) => Promise<StartCameraResult>;
-  createLandmarker: () => Promise<ManagedLandmarker>;
+export type SessionControllerDeps<
+  TCam extends ManagedCameraSession = ManagedCameraSession,
+  TLandmarker extends ManagedLandmarker = ManagedLandmarker,
+> = {
+  startCamera: (onDisconnect: () => void) => Promise<StartCameraResult<TCam>>;
+  createLandmarker: () => Promise<TLandmarker>;
   startLoop: (
-    landmarker: ManagedLandmarker,
+    landmarker: TLandmarker,
     isCurrent: () => boolean,
   ) => ManagedTrackingLoop;
   onReady: () => void;
@@ -38,12 +41,15 @@ export type TrackingSessionController = {
  * incrementing session id so rapid start/stop/start calls never leak streams
  * or leave duplicate loops running.
  */
-export function createTrackingSessionController(
-  deps: SessionControllerDeps,
+export function createTrackingSessionController<
+  TCam extends ManagedCameraSession = ManagedCameraSession,
+  TLandmarker extends ManagedLandmarker = ManagedLandmarker,
+>(
+  deps: SessionControllerDeps<TCam, TLandmarker>,
 ): TrackingSessionController {
   let sessionId = 0;
-  let activeCamera: ManagedCameraSession | null = null;
-  let activeLandmarker: ManagedLandmarker | null = null;
+  let activeCamera: TCam | null = null;
+  let activeLandmarker: TLandmarker | null = null;
   let activeLoop: ManagedTrackingLoop | null = null;
 
   const stop = (nextStatus: "idle" | "lost" = "idle"): void => {
