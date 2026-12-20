@@ -110,6 +110,18 @@ export function deriveSwipeCalibration(
   return clamp(med * 0.65, 1.0, 2.5);
 }
 
+export const CALIBRATION_LIMITS = {
+  pinchEnterMin: 0.12,
+  pinchEnterMax: 0.35,
+  pinchExitMin: 0.18,
+  pinchExitMax: 0.6,
+  minHysteresisGap: 0.05,
+  extendedMarginMin: 1.04,
+  extendedMarginMax: 1.25,
+  swipeMinSpeedMin: 1.0,
+  swipeMinSpeedMax: 2.5,
+} as const;
+
 export function loadCalibration(): StoredCalibration | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -127,19 +139,37 @@ export function loadCalibration(): StoredCalibration | null {
       Number.isFinite(parsed.pinchEnter) &&
       Number.isFinite(parsed.pinchExit)
     ) {
+      const { pinchEnter, pinchExit } = parsed;
+      if (
+        pinchEnter < CALIBRATION_LIMITS.pinchEnterMin ||
+        pinchEnter > CALIBRATION_LIMITS.pinchEnterMax ||
+        pinchExit < CALIBRATION_LIMITS.pinchExitMin ||
+        pinchExit > CALIBRATION_LIMITS.pinchExitMax ||
+        pinchExit <= pinchEnter + CALIBRATION_LIMITS.minHysteresisGap
+      ) {
+        return null;
+      }
       const obj = parsed as Record<string, unknown>;
+      const extendedMargin =
+        typeof obj.extendedMargin === "number" &&
+        Number.isFinite(obj.extendedMargin) &&
+        obj.extendedMargin >= CALIBRATION_LIMITS.extendedMarginMin &&
+        obj.extendedMargin <= CALIBRATION_LIMITS.extendedMarginMax
+          ? obj.extendedMargin
+          : undefined;
+      const swipeMinSpeed =
+        typeof obj.swipeMinSpeed === "number" &&
+        Number.isFinite(obj.swipeMinSpeed) &&
+        obj.swipeMinSpeed >= CALIBRATION_LIMITS.swipeMinSpeedMin &&
+        obj.swipeMinSpeed <= CALIBRATION_LIMITS.swipeMinSpeedMax
+          ? obj.swipeMinSpeed
+          : undefined;
       return {
         version: 1,
-        pinchEnter: parsed.pinchEnter,
-        pinchExit: parsed.pinchExit,
-        extendedMargin:
-          typeof obj.extendedMargin === "number" && Number.isFinite(obj.extendedMargin)
-            ? obj.extendedMargin
-            : undefined,
-        swipeMinSpeed:
-          typeof obj.swipeMinSpeed === "number" && Number.isFinite(obj.swipeMinSpeed)
-            ? obj.swipeMinSpeed
-            : undefined,
+        pinchEnter,
+        pinchExit,
+        extendedMargin,
+        swipeMinSpeed,
       };
     }
     return null;

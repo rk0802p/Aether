@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { scoreImageQuality } from "../../src/tracking/quality";
-import { getTargetInferenceIntervalMs } from "../../src/tracking/trackingLoop";
+import {
+  getTargetInferenceIntervalMs,
+  shouldProcessVideoFrame,
+} from "../../src/tracking/trackingLoop";
 
 describe("scoreImageQuality", () => {
   it("flags dark frames as poor with a lighting hint", () => {
@@ -35,11 +38,75 @@ describe("scoreImageQuality", () => {
 });
 
 describe("getTargetInferenceIntervalMs", () => {
-  it("steps inference rate from 30 Hz down to 20 Hz and 15 Hz under load", () => {
-    expect(getTargetInferenceIntervalMs("high", 8)).toBeCloseTo(1000 / 30);
-    expect(getTargetInferenceIntervalMs("medium", 8)).toBeCloseTo(1000 / 20);
-    expect(getTargetInferenceIntervalMs("high", 22)).toBeCloseTo(1000 / 20);
-    expect(getTargetInferenceIntervalMs("low", 8)).toBeCloseTo(1000 / 15);
-    expect(getTargetInferenceIntervalMs("high", 32)).toBeCloseTo(1000 / 15);
+  it("steps inference rate from 30 Hz down to 20 Hz and 15 Hz based on inference time only", () => {
+    expect(getTargetInferenceIntervalMs(8)).toBeCloseTo(1000 / 30);
+    expect(getTargetInferenceIntervalMs(22)).toBeCloseTo(1000 / 20);
+    expect(getTargetInferenceIntervalMs(32)).toBeCloseTo(1000 / 15);
+  });
+});
+
+describe("shouldProcessVideoFrame", () => {
+  it("accepts jittered ~33.3ms frame arrivals using 0.85 tolerance", () => {
+    const targetInterval = 1000 / 30;
+    // Slight jitter: arrives at 29ms (< 33.3ms but >= 0.85 * 33.3ms = 28.33ms)
+    expect(
+      shouldProcessVideoFrame({
+        useRVFC: true,
+        currentVideoTime: 0.033,
+        lastVideoTime: 0,
+        nowMs: 1029,
+        lastInferenceMs: 1000,
+        targetIntervalMs: targetInterval,
+      }),
+    ).toBe(true);
+
+    // Too early: arrives at 20ms (< 28.33ms)
+    expect(
+      shouldProcessVideoFrame({
+        useRVFC: true,
+        currentVideoTime: 0.033,
+        lastVideoTime: 0,
+        nowMs: 1020,
+        lastInferenceMs: 1000,
+        targetIntervalMs: targetInterval,
+      }),
+    ).toBe(false);
+  });
+
+  it("skips duplicate video frames when not using rVFC", () => {
+    expect(
+      shouldProcessVideoFrame({
+        useRVFC: false,
+        currentVideoTime: 1.5,
+        lastVideoTime: 1.5,
+        nowMs: 2000,
+        lastInferenceMs: 1000,
+        targetIntervalMs: 1000 / 30,
+      }),
+    ).toBe(false);
+  });
+
+  it("processes a simulated jittered 30fps stream without dropping every other frame", () => {
+    const targetInterval = 1000 / 30;
+    const arrivals = [0, 31, 63, 99, 130, 165, 196, 232, 264, 298];
+    let lastInf = -Infinity;
+    let processed = 0;
+    for (let i = 0; i < arrivals.length; i++) {
+      const t = arrivals[i] ?? 0;
+      if (
+        shouldProcessVideoFrame({
+          useRVFC: true,
+          currentVideoTime: t / 1000,
+          lastVideoTime: -1,
+          nowMs: t,
+          lastInferenceMs: lastInf,
+          targetIntervalMs: targetInterval,
+        })
+      ) {
+        processed += 1;
+        lastInf = t;
+      }
+    }
+    expect(processed).toBe(arrivals.length);
   });
 });

@@ -59,30 +59,30 @@ export function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const handsRef = useRef<TrackedHand[]>([]);
 
-  const gestureConfigRef = useRef(
-    (() => {
-      const saved = loadCalibration();
-      return createGestureConfig(
-        saved
-          ? {
-              PINCH_ENTER: saved.pinchEnter,
-              PINCH_EXIT: saved.pinchExit,
-              ...(saved.extendedMargin !== undefined
-                ? { EXTENDED_MARGIN: saved.extendedMargin }
-                : {}),
-              ...(saved.swipeMinSpeed !== undefined
-                ? { SWIPE_MIN_SPEED: saved.swipeMinSpeed }
-                : {}),
-            }
-          : undefined,
-      );
-    })(),
-  );
-  const engineRef = useRef<GestureEngine>(
-    createGestureEngine(gestureConfigRef.current, {
+  const [gestureConfig] = useState(() => {
+    const saved = loadCalibration();
+    return createGestureConfig(
+      saved
+        ? {
+            PINCH_ENTER: saved.pinchEnter,
+            PINCH_EXIT: saved.pinchExit,
+            ...(saved.extendedMargin !== undefined
+              ? { EXTENDED_MARGIN: saved.extendedMargin }
+              : {}),
+            ...(saved.swipeMinSpeed !== undefined
+              ? { SWIPE_MIN_SPEED: saved.swipeMinSpeed }
+              : {}),
+          }
+        : undefined,
+    );
+  });
+  const gestureConfigRef = useRef(gestureConfig);
+  const [engine] = useState<GestureEngine>(() =>
+    createGestureEngine(gestureConfig, {
       clutchEnabled: useUiStore.getState().clutchEnabled,
     }),
   );
+  const engineRef = useRef<GestureEngine>(engine);
   const lastGestureRef = useRef<GestureLabel>("none");
   const lastClutchEngagedRef = useRef<boolean>(false);
 
@@ -98,8 +98,8 @@ export function App() {
     camera: CameraSession | null;
     landmarker: HandLandmarker | null;
     loop: TrackingLoopHandle | null;
-    cancelled: boolean;
-  }>({ camera: null, landmarker: null, loop: null, cancelled: false });
+    sessionId: number;
+  }>({ camera: null, landmarker: null, loop: null, sessionId: 0 });
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [handDetected, setHandDetected] = useState(false);
@@ -260,7 +260,7 @@ export function App() {
 
   const stopTracking = useCallback((nextStatus: "idle" | "lost" = "idle") => {
     const s = sessionRef.current;
-    s.cancelled = true;
+    s.sessionId += 1;
     s.loop?.stop();
     s.loop = null;
     s.camera?.stop();
@@ -315,7 +315,8 @@ export function App() {
 
       stopReplay();
       stopTracking("idle");
-      sessionRef.current.cancelled = false;
+      const currentSessionId = sessionRef.current.sessionId + 1;
+      sessionRef.current.sessionId = currentSessionId;
       setErrorMessage(null);
       useUiStore.getState().setTrackingStatus("requesting");
 
@@ -325,6 +326,7 @@ export function App() {
             startCamera(
               video,
               () => {
+                if (sessionRef.current.sessionId !== currentSessionId) return;
                 setErrorMessage("Camera disconnected. Using mouse/touch fallback.");
                 stopTracking("lost");
               },
@@ -333,7 +335,7 @@ export function App() {
             createHandLandmarker(),
           ]);
 
-          if (sessionRef.current.cancelled) {
+          if (sessionRef.current.sessionId !== currentSessionId) {
             if (camResult.ok) camResult.session.stop();
             landmarker.close();
             return;
@@ -350,12 +352,13 @@ export function App() {
           sessionRef.current.camera = camResult.session;
           sessionRef.current.landmarker = landmarker;
           sessionRef.current.loop = startTrackingLoop(video, landmarker, (frame) => {
+            if (sessionRef.current.sessionId !== currentSessionId) return;
             processTrackedFrame(frame, true);
           });
           useUiStore.getState().setTrackingStatus("ready");
         } catch (error) {
           log.error("Failed to initialize hand tracking", error);
-          if (!sessionRef.current.cancelled) {
+          if (sessionRef.current.sessionId === currentSessionId) {
             setErrorMessage("Failed to initialize hand tracking model.");
             stopTracking("idle");
             useUiStore.getState().setTrackingStatus("unavailable");
@@ -387,7 +390,9 @@ export function App() {
     a.href = url;
     a.download = `gesture_recording_${String(Date.now())}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 0);
   }, []);
 
   const handleReplayFile = useCallback(
@@ -522,14 +527,19 @@ export function App() {
   }, [stopReplay, stopTracking]);
 
   const applyCalibrationThresholds = useCallback(
-    (pinchEnter: number, pinchExit: number, extendedMargin?: number) => {
+    (
+      pinchEnter: number,
+      pinchExit: number,
+      extendedMargin?: number,
+      swipeMinSpeed?: number,
+    ) => {
+      const defaults = createGestureConfig();
       gestureConfigRef.current.PINCH_ENTER = pinchEnter;
       gestureConfigRef.current.PINCH_EXIT = pinchExit;
-      if (extendedMargin !== undefined) {
-        gestureConfigRef.current.EXTENDED_MARGIN = extendedMargin;
-      } else {
-        gestureConfigRef.current.EXTENDED_MARGIN = createGestureConfig().EXTENDED_MARGIN;
-      }
+      gestureConfigRef.current.EXTENDED_MARGIN =
+        extendedMargin ?? defaults.EXTENDED_MARGIN;
+      gestureConfigRef.current.SWIPE_MIN_SPEED =
+        swipeMinSpeed ?? defaults.SWIPE_MIN_SPEED;
     },
     [],
   );
@@ -565,6 +575,11 @@ export function App() {
   useEffect(() => {
     return () => {
       clipRecorderRef.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (clipUrl) URL.revokeObjectURL(clipUrl);
     };
   }, [clipUrl]);

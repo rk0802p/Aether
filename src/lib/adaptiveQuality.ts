@@ -1,13 +1,15 @@
 export type QualityTier = "high" | "medium" | "low";
 
-const DOWNGRADE_MS = 20;
-const UPGRADE_MS = 12;
+const DOWNGRADE_FPS = 45;
+const UPGRADE_FPS = 55;
+const PROBE_FPS = 50;
 const COOLDOWN_MS = 3000;
+const PROBE_INTERVAL_MS = 15_000;
 
 /**
- * Pure adaptive quality tier decision function.
- * Steps down when average frame time exceeds 20 ms and steps up slowly below 12 ms,
- * enforcing a cooldown to prevent thrashing.
+ * Pure adaptive quality tier decision function based on FPS bands so upgrades
+ * work naturally on 60 Hz displays. Steps down below 45 FPS, steps up at or
+ * above 55 FPS, and performs periodic upgrade probes when steady >= 50 FPS.
  */
 export function evaluateQualityTier(
   current: QualityTier,
@@ -15,17 +17,20 @@ export function evaluateQualityTier(
   nowMs: number,
   lastChangeMs: number,
 ): { tier: QualityTier; changed: boolean } {
-  if (nowMs - lastChangeMs < COOLDOWN_MS) {
+  const elapsed = nowMs - lastChangeMs;
+  if (elapsed < COOLDOWN_MS) {
     return { tier: current, changed: false };
   }
 
-  if (avgFrameMs > DOWNGRADE_MS) {
+  const fps = avgFrameMs > 0 ? 1000 / avgFrameMs : 60;
+
+  if (fps < DOWNGRADE_FPS) {
     if (current === "high") return { tier: "medium", changed: true };
     if (current === "medium") return { tier: "low", changed: true };
     return { tier: current, changed: false };
   }
 
-  if (avgFrameMs < UPGRADE_MS) {
+  if (fps >= UPGRADE_FPS || (elapsed >= PROBE_INTERVAL_MS && fps >= PROBE_FPS)) {
     if (current === "low") return { tier: "medium", changed: true };
     if (current === "medium") return { tier: "high", changed: true };
     return { tier: current, changed: false };

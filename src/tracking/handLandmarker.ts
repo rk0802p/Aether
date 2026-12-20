@@ -12,6 +12,9 @@ export async function createHandLandmarker(): Promise<HandLandmarker> {
   );
   const fileset = await FilesetResolver.forVisionTasks("/wasm");
 
+  const assetVer = typeof __ASSET_VERSION__ !== "undefined" ? __ASSET_VERSION__ : "dev";
+  const modelAssetPath = `/models/hand_landmarker.task?v=${assetVer}`;
+
   const base = {
     runningMode: "VIDEO" as const,
     numHands: 2,
@@ -24,7 +27,7 @@ export async function createHandLandmarker(): Promise<HandLandmarker> {
     return await Landmarker.createFromOptions(fileset, {
       ...base,
       baseOptions: {
-        modelAssetPath: "/models/hand_landmarker.task",
+        modelAssetPath,
         delegate: "GPU",
       },
     });
@@ -33,7 +36,7 @@ export async function createHandLandmarker(): Promise<HandLandmarker> {
     return Landmarker.createFromOptions(fileset, {
       ...base,
       baseOptions: {
-        modelAssetPath: "/models/hand_landmarker.task",
+        modelAssetPath,
         delegate: "CPU",
       },
     });

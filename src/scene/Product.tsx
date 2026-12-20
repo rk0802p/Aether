@@ -6,14 +6,22 @@ import * as THREE from "three";
 import { inputBus } from "../input/inputBus";
 import { useUiStore } from "../store/uiStore";
 import { Interactable } from "./Interactable";
-import { DEFAULT_MATERIAL, MATERIAL_PRESETS, type MaterialPreset } from "./presets";
+import {
+  DEFAULT_MATERIAL,
+  MATERIAL_PRESETS,
+  resolveMaterialParams,
+  type MaterialPreset,
+  type OriginalMaterialProps,
+} from "./presets";
 
-const MODEL_PATH = "/assets/product.glb";
+const ASSET_VER = typeof __ASSET_VERSION__ !== "undefined" ? __ASSET_VERSION__ : "dev";
+const MODEL_PATH = `/assets/product.glb?v=${ASSET_VER}`;
 
 function applyPresetToClone(
   root: THREE.Object3D,
   preset: MaterialPreset,
   wireframeMode: boolean,
+  originals: WeakMap<THREE.MeshStandardMaterial, OriginalMaterialProps>,
 ): void {
   root.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
@@ -29,12 +37,12 @@ function applyPresetToClone(
     }
     mat.emissive.setHex(0);
     mat.emissiveIntensity = 0;
-    if (preset.id !== "original") {
-      mat.color.set(preset.color);
-      mat.metalness = preset.metalness;
-      mat.roughness = preset.roughness;
-    } else {
-      mat.color.set(preset.color);
+    const resolved = resolveMaterialParams(preset, originals.get(mat));
+    mat.color.set(resolved.color);
+    mat.metalness = resolved.metalness;
+    mat.roughness = resolved.roughness;
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      mat.clearcoat = resolved.clearcoat;
     }
     mat.needsUpdate = true;
   });
@@ -51,12 +59,26 @@ function SneakerModel({
 }) {
   const { scene } = useGLTF(modelUrl, "/draco/");
 
-  const normalized = useMemo(() => {
+  const { normalized, originals } = useMemo(() => {
     const clone = scene.clone(true);
-    // Clone materials so each room instance can vary independently.
+    const captured = new WeakMap<THREE.MeshStandardMaterial, OriginalMaterialProps>();
+    // Clone materials so each room instance can vary independently and
+    // snapshot original GLB material properties for faithful restoration.
     clone.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material instanceof THREE.Material) {
-        child.material = child.material.clone();
+        const clonedMat = child.material.clone();
+        if (clonedMat instanceof THREE.MeshStandardMaterial) {
+          captured.set(clonedMat, {
+            color: `#${clonedMat.color.getHexString()}`,
+            metalness: clonedMat.metalness,
+            roughness: clonedMat.roughness,
+            clearcoat:
+              clonedMat instanceof THREE.MeshPhysicalMaterial
+                ? clonedMat.clearcoat
+                : 0,
+          });
+        }
+        child.material = clonedMat;
       }
     });
 
@@ -70,12 +92,12 @@ function SneakerModel({
     const scale = 2.1 / maxDim;
     clone.scale.setScalar(scale);
     clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-    return clone;
+    return { normalized: clone, originals: captured };
   }, [scene]);
 
   useEffect(() => {
-    applyPresetToClone(normalized, preset, wireframeMode);
-  }, [normalized, preset, wireframeMode]);
+    applyPresetToClone(normalized, preset, wireframeMode, originals);
+  }, [normalized, preset, wireframeMode, originals]);
 
   return <primitive object={normalized} />;
 }

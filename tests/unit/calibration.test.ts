@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deriveExtensionCalibration,
   derivePinchCalibration,
   deriveSwipeCalibration,
+  loadCalibration,
 } from "../../src/calibration";
 
 describe("derivePinchCalibration", () => {
@@ -50,5 +51,68 @@ describe("derivePinchCalibration", () => {
     const swipe = deriveSwipeCalibration([2.2, 2.4, 2.0]);
     expect(swipe).toBeCloseTo(2.2 * 0.65);
     expect(deriveSwipeCalibration([1.0])).toBeNull();
+  });
+});
+
+describe("loadCalibration range validation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubStorage(value: unknown): void {
+    const raw = JSON.stringify(value);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () => raw,
+      },
+    });
+  }
+
+  it("returns valid stored calibration values within allowed ranges", () => {
+    stubStorage({
+      version: 1,
+      pinchEnter: 0.22,
+      pinchExit: 0.38,
+      extendedMargin: 1.12,
+      swipeMinSpeed: 1.6,
+    });
+    expect(loadCalibration()).toEqual({
+      version: 1,
+      pinchEnter: 0.22,
+      pinchExit: 0.38,
+      extendedMargin: 1.12,
+      swipeMinSpeed: 1.6,
+    });
+  });
+
+  it("rejects out-of-range pinchEnter or insufficient hysteresis gap", () => {
+    stubStorage({ version: 1, pinchEnter: 0.05, pinchExit: 0.3 });
+    expect(loadCalibration()).toBeNull();
+
+    stubStorage({ version: 1, pinchEnter: 0.5, pinchExit: 0.7 });
+    expect(loadCalibration()).toBeNull();
+
+    stubStorage({ version: 1, pinchEnter: 0.25, pinchExit: 0.28 });
+    expect(loadCalibration()).toBeNull();
+
+    stubStorage({ version: 1, pinchEnter: 0.25, pinchExit: 0.9 });
+    expect(loadCalibration()).toBeNull();
+  });
+
+  it("drops out-of-range optional extendedMargin and swipeMinSpeed fields", () => {
+    stubStorage({
+      version: 1,
+      pinchEnter: 0.2,
+      pinchExit: 0.35,
+      extendedMargin: 5.0,
+      swipeMinSpeed: 0.1,
+    });
+    expect(loadCalibration()).toEqual({
+      version: 1,
+      pinchEnter: 0.2,
+      pinchExit: 0.35,
+      extendedMargin: undefined,
+      swipeMinSpeed: undefined,
+    });
   });
 });

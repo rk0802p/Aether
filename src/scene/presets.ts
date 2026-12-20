@@ -7,6 +7,45 @@ export type MaterialPreset = {
   clearcoat: number;
 };
 
+export type OriginalMaterialProps = {
+  color: string;
+  metalness: number;
+  roughness: number;
+  clearcoat: number;
+};
+
+export type ResolvedMaterialParams = {
+  color: string;
+  metalness: number;
+  roughness: number;
+  clearcoat: number;
+};
+
+/**
+ * Pure mapping from a material preset and captured GLB original properties
+ * to concrete PBR parameters. For the "original" preset, restores every
+ * captured property instead of only resetting color.
+ */
+export function resolveMaterialParams(
+  preset: MaterialPreset,
+  original: OriginalMaterialProps | undefined,
+): ResolvedMaterialParams {
+  if (preset.id === "original" && original) {
+    return {
+      color: original.color,
+      metalness: original.metalness,
+      roughness: original.roughness,
+      clearcoat: original.clearcoat,
+    };
+  }
+  return {
+    color: preset.color,
+    metalness: preset.metalness,
+    roughness: preset.roughness,
+    clearcoat: preset.clearcoat,
+  };
+}
+
 export const DEFAULT_MATERIAL: MaterialPreset = {
   id: "original",
   name: "Original Finish",

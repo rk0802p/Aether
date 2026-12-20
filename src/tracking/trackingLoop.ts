@@ -1,23 +1,43 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
-import type { QualityTier } from "../lib/adaptiveQuality";
 import { handStore } from "../store/handStore";
-import { useUiStore } from "../store/uiStore";
 import type { HandFrame, Handedness, Landmark, TrackedHand } from "./types";
 
 const MAX_HANDS = 2;
 const LANDMARKS_PER_HAND = 21;
+const THROTTLE_TOLERANCE = 0.85;
 
-export function getTargetInferenceIntervalMs(
-  qualityTier: QualityTier,
-  avgInferenceMs: number,
-): number {
-  if (qualityTier === "low" || avgInferenceMs > 28) {
+/**
+ * Hand-tracking inference cadence is driven solely by measured inference time,
+ * decoupled from the 3D render quality tier.
+ */
+export function getTargetInferenceIntervalMs(avgInferenceMs: number): number {
+  if (avgInferenceMs > 28) {
     return 1000 / 15;
   }
-  if (qualityTier === "medium" || avgInferenceMs > 18) {
+  if (avgInferenceMs > 18) {
     return 1000 / 20;
   }
   return 1000 / 30;
+}
+
+export type FrameThrottleInput = {
+  useRVFC: boolean;
+  currentVideoTime: number;
+  lastVideoTime: number;
+  nowMs: number;
+  lastInferenceMs: number;
+  targetIntervalMs: number;
+};
+
+/**
+ * Pure frame throttle decision with 0.85x tolerance so jittered 30 fps
+ * video frame arrivals (~29-34 ms) are not unnecessarily skipped.
+ */
+export function shouldProcessVideoFrame(input: FrameThrottleInput): boolean {
+  if (!input.useRVFC && input.currentVideoTime === input.lastVideoTime) {
+    return false;
+  }
+  return input.nowMs - input.lastInferenceMs >= input.targetIntervalMs * THROTTLE_TOLERANCE;
 }
 
 type VideoWithRVFC = HTMLVideoElement & {
@@ -86,14 +106,17 @@ export function startTrackingLoop(
     if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       const currentVideoTime = video.currentTime;
       const now = performance.now();
-      const targetIntervalMs = getTargetInferenceIntervalMs(
-        useUiStore.getState().qualityTier,
-        emaInferenceMs,
-      );
-      // Avoid duplicate inference on the same video frame and throttle to 30/20/15 Hz under load.
+      const targetIntervalMs = getTargetInferenceIntervalMs(emaInferenceMs);
+      // Avoid duplicate inference on the same video frame and throttle with jitter tolerance.
       if (
-        (useRVFC || currentVideoTime !== lastVideoTime) &&
-        now - lastInferenceMs >= targetIntervalMs
+        shouldProcessVideoFrame({
+          useRVFC,
+          currentVideoTime,
+          lastVideoTime,
+          nowMs: now,
+          lastInferenceMs,
+          targetIntervalMs,
+        })
       ) {
         lastVideoTime = currentVideoTime;
         lastInferenceMs = now;

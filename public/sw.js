@@ -1,4 +1,4 @@
-const CACHE_NAME = "aether-assets-v1";
+const CACHE_NAME = "aether-assets-__AETHER_CACHE_VERSION__";
 const CACHEABLE_PREFIXES = ["/models/", "/wasm/", "/draco/", "/assets/"];
 
 self.addEventListener("install", (event) => {

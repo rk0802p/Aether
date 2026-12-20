@@ -128,6 +128,8 @@ export function downloadCanvasScreenshot(canvas: HTMLCanvasElement): void {
     a.href = url;
     a.download = `aether_snapshot_${String(Date.now())}.png`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 0);
   }, "image/png");
 }
