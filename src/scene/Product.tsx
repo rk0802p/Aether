@@ -16,6 +16,7 @@ import {
 
 const ASSET_VER = typeof __ASSET_VERSION__ !== "undefined" ? __ASSET_VERSION__ : "dev";
 const MODEL_PATH = `/assets/product.glb?v=${ASSET_VER}`;
+const MAX_DELTA_S = 1 / 20;
 
 function applyPresetToClone(
   root: THREE.Object3D,
@@ -212,19 +213,22 @@ export function Product({
   useFrame((_, delta) => {
     const group = meshGroupRef.current;
     if (!group) return;
+    const dt = Math.min(delta, MAX_DELTA_S);
     const s = stateRef.current;
 
     if (interactive) {
-      easing.damp3(group.position, s.targetPos, 0.14, delta);
-      easing.damp(group.scale, "x", s.targetScale, 0.15, delta);
-      easing.damp(group.scale, "y", s.targetScale, 0.15, delta);
-      easing.damp(group.scale, "z", s.targetScale, 0.15, delta);
+      easing.damp3(group.position, s.targetPos, 0.14, dt);
+      easing.damp(group.scale, "x", s.targetScale, 0.15, dt);
+      easing.damp(group.scale, "y", s.targetScale, 0.15, dt);
+      easing.damp(group.scale, "z", s.targetScale, 0.15, dt);
 
-      group.rotation.y += s.velY * delta + 0.18 * delta;
-      group.rotation.x += s.velX * delta;
-      easing.damp(group.rotation, "z", -s.twoHandRotZ, 0.15, delta);
+      // Demand mode: idle scene is intentionally static across all 3 rooms;
+      // rotation only advances from user inertia / orbit events.
+      group.rotation.y += s.velY * dt;
+      group.rotation.x += s.velX * dt;
+      easing.damp(group.rotation, "z", -s.twoHandRotZ, 0.15, dt);
 
-      const decay = Math.exp(-3.2 * delta);
+      const decay = Math.exp(-3.2 * dt);
       s.velX *= decay;
       s.velY *= decay;
 
@@ -237,8 +241,6 @@ export function Product({
       if (moving) {
         invalidate();
       }
-    } else {
-      group.rotation.y += 0.25 * delta;
     }
   });
 

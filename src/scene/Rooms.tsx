@@ -9,6 +9,8 @@ import { Interactable } from "./Interactable";
 import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./presets";
 import { Product } from "./Product";
 
+const MAX_DELTA_S = 1 / 20;
+
 function SwatchOrb({
   index,
   position,
@@ -33,10 +35,11 @@ function SwatchOrb({
   useFrame((_, delta) => {
     const mesh = meshRef.current;
     if (!mesh) return;
+    const dt = Math.min(delta, MAX_DELTA_S);
     const target = hovered ? 1.25 : selected ? 1.15 : 1.0;
-    easing.damp(mesh.scale, "x", target, 0.1, delta);
-    easing.damp(mesh.scale, "y", target, 0.1, delta);
-    easing.damp(mesh.scale, "z", target, 0.1, delta);
+    easing.damp(mesh.scale, "x", target, 0.1, dt);
+    easing.damp(mesh.scale, "y", target, 0.1, dt);
+    easing.damp(mesh.scale, "z", target, 0.1, dt);
     if (Math.abs(mesh.scale.x - target) > 1e-3) {
       invalidate();
     }
@@ -78,11 +81,12 @@ function LightHandle({ roomX }: { roomX: number }) {
   useFrame((_, delta) => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    easing.damp3(mesh.position, targetRef.current, 0.12, delta);
+    const dt = Math.min(delta, MAX_DELTA_S);
+    easing.damp3(mesh.position, targetRef.current, 0.12, dt);
     const scale = grabbedRef.current ? 1.3 : hovered ? 1.18 : 1.0;
-    easing.damp(mesh.scale, "x", scale, 0.1, delta);
-    easing.damp(mesh.scale, "y", scale, 0.1, delta);
-    easing.damp(mesh.scale, "z", scale, 0.1, delta);
+    easing.damp(mesh.scale, "x", scale, 0.1, dt);
+    easing.damp(mesh.scale, "y", scale, 0.1, dt);
+    easing.damp(mesh.scale, "z", scale, 0.1, dt);
     if (
       mesh.position.distanceToSquared(targetRef.current) > 1e-6 ||
       Math.abs(mesh.scale.x - scale) > 1e-3

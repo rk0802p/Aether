@@ -12,6 +12,7 @@ import {
 
 export const ROOM_SPACING = 8;
 const CAMERA_Y = 0.5;
+const MAX_DELTA_S = 1 / 20;
 
 const targetPos = new THREE.Vector3(0, CAMERA_Y, DEFAULT_CAMERA_Z);
 const lookTarget = new THREE.Vector3(0, 0.1, 0);
@@ -38,6 +39,7 @@ export function CameraRig() {
   }, []);
 
   useFrame((_, delta) => {
+    const dt = Math.min(delta, MAX_DELTA_S);
     const ui = useUiStore.getState();
     const roomX = ui.roomIndex * ROOM_SPACING;
     const reduced =
@@ -57,7 +59,7 @@ export function CameraRig() {
     const cameraZ = computeResponsiveCameraZ(aspect, fov);
 
     targetPos.set(roomX + parallaxX, CAMERA_Y + parallaxY, cameraZ);
-    easing.damp3(camera.position, targetPos, reduced ? 0.04 : 0.26, delta);
+    easing.damp3(camera.position, targetPos, reduced ? 0.04 : 0.26, dt);
     if (camera.position.distanceToSquared(targetPos) > 1e-6) {
       invalidate();
     }
