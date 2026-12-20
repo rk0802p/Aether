@@ -107,4 +107,82 @@ describe("createTrackingSessionController", () => {
     expect(loopStop).toHaveBeenCalledTimes(1);
     expect(onStop).toHaveBeenCalledWith("lost");
   });
+
+  it("stops the camera and reports init error when createLandmarker rejects", async () => {
+    const camStop = vi.fn();
+    const onInitError = vi.fn();
+    const err = new Error("wasm init failed");
+
+    const ctrl = createTrackingSessionController({
+      startCamera: () => Promise.resolve({ ok: true, session: { stop: camStop } }),
+      createLandmarker: () => Promise.reject(err),
+      startLoop: () => ({ stop: vi.fn() }),
+      onReady: vi.fn(),
+      onCameraError: vi.fn(),
+      onInitError,
+      onStop: vi.fn(),
+    });
+
+    await ctrl.start();
+
+    expect(camStop).toHaveBeenCalledTimes(1);
+    expect(onInitError).toHaveBeenCalledWith(err);
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 0, landmarkers: 0, loops: 0 });
+  });
+
+  it("closes the landmarker and reports camera error when camera fails", async () => {
+    const lmClose = vi.fn();
+    const onCameraError = vi.fn();
+
+    const ctrl = createTrackingSessionController({
+      startCamera: () =>
+        Promise.resolve({ ok: false, reason: "Permission denied", status: "denied" }),
+      createLandmarker: () => Promise.resolve({ close: lmClose }),
+      startLoop: () => ({ stop: vi.fn() }),
+      onReady: vi.fn(),
+      onCameraError,
+      onInitError: vi.fn(),
+      onStop: vi.fn(),
+    });
+
+    await ctrl.start();
+
+    expect(lmClose).toHaveBeenCalledTimes(1);
+    expect(onCameraError).toHaveBeenCalledWith("Permission denied", "denied");
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 0, landmarkers: 0, loops: 0 });
+  });
+
+  it("closes both camera and landmarker if session becomes stale before settling", async () => {
+    const camStop = vi.fn();
+    const lmClose = vi.fn();
+    let resolveCam!: (res: StartCameraResult) => void;
+    let resolveLm!: (lm: { close: () => void }) => void;
+
+    const ctrl = createTrackingSessionController({
+      startCamera: () =>
+        new Promise<StartCameraResult>((resolve) => {
+          resolveCam = resolve;
+        }),
+      createLandmarker: () =>
+        new Promise<{ close: () => void }>((resolve) => {
+          resolveLm = resolve;
+        }),
+      startLoop: () => ({ stop: vi.fn() }),
+      onReady: vi.fn(),
+      onCameraError: vi.fn(),
+      onInitError: vi.fn(),
+      onStop: vi.fn(),
+    });
+
+    const p = ctrl.start();
+    ctrl.stop("idle");
+
+    resolveCam({ ok: true, session: { stop: camStop } });
+    resolveLm({ close: lmClose });
+    await p;
+
+    expect(camStop).toHaveBeenCalledTimes(1);
+    expect(lmClose).toHaveBeenCalledTimes(1);
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 0, landmarkers: 0, loops: 0 });
+  });
 });

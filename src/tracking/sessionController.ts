@@ -67,37 +67,59 @@ export function createTrackingSessionController<
     stop("idle");
     const currentId = sessionId;
 
-    try {
-      const [camResult, landmarker] = await Promise.all([
-        deps.startCamera(() => {
-          if (sessionId !== currentId) return;
-          stop("lost");
-        }),
-        deps.createLandmarker(),
-      ]);
+    const [camSettled, lmSettled] = await Promise.allSettled([
+      deps.startCamera(() => {
+        if (sessionId !== currentId) return;
+        stop("lost");
+      }),
+      deps.createLandmarker(),
+    ]);
 
-      if (sessionId !== currentId) {
-        if (camResult.ok) camResult.session.stop();
-        landmarker.close();
-        return;
-      }
+    const camSession =
+      camSettled.status === "fulfilled" && camSettled.value.ok
+        ? camSettled.value.session
+        : null;
+    const landmarker =
+      lmSettled.status === "fulfilled" ? lmSettled.value : null;
 
-      if (!camResult.ok) {
-        landmarker.close();
-        deps.onCameraError(camResult.reason, camResult.status);
-        return;
-      }
-
-      activeCamera = camResult.session;
-      activeLandmarker = landmarker;
-      activeLoop = deps.startLoop(landmarker, () => sessionId === currentId);
-      deps.onReady();
-    } catch (error) {
-      if (sessionId === currentId) {
-        stop("idle");
-        deps.onInitError(error);
-      }
+    if (sessionId !== currentId) {
+      camSession?.stop();
+      landmarker?.close();
+      return;
     }
+
+    if (camSettled.status === "rejected" || lmSettled.status === "rejected") {
+      camSession?.stop();
+      landmarker?.close();
+      stop("idle");
+      const error: unknown =
+        lmSettled.status === "rejected"
+          ? lmSettled.reason
+          : camSettled.status === "rejected"
+            ? camSettled.reason
+            : undefined;
+      deps.onInitError(error);
+      return;
+    }
+
+    if (!camSettled.value.ok) {
+      landmarker?.close();
+      deps.onCameraError(camSettled.value.reason, camSettled.value.status);
+      return;
+    }
+
+    if (!camSession || !landmarker) {
+      camSession?.stop();
+      landmarker?.close();
+      stop("idle");
+      deps.onInitError(new Error("Incomplete tracking session resources"));
+      return;
+    }
+
+    activeCamera = camSession;
+    activeLandmarker = landmarker;
+    activeLoop = deps.startLoop(landmarker, () => sessionId === currentId);
+    deps.onReady();
   };
 
   return {
