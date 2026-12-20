@@ -20,9 +20,13 @@ Aether splits per-frame work from React UI state:
 - **Engage Clutch:** Disengaged by default until a still open palm is held for 800 ms; auto-disengages after 4s idle or on tab hide.
 
 ## 5. Measured Numbers
-- **Initial JS bundle:** ~85 KB gzipped (`Scene`, `BenchmarkPage`, and `@mediapipe/tasks-vision` are lazy-loaded)
-- **Hero 3D asset:** `public/assets/product.glb` compressed from 7.83 MB → **485.15 KB** (Draco + WebP)
-- **Automated tests:** 45+ Vitest unit/fixture tests + Playwright E2E smoke test with fake camera
+<!-- METRICS:START -->
+- **Entry chunk (gzip):** `30.08 kB` (lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded from first-paint `modulepreload`)
+- **Total JS (all chunks, gzip):** `437.68 kB`
+- **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
+- **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
+- **Automated tests:** **76** Vitest unit/fixture tests + Playwright E2E smoke test
+<!-- METRICS:END -->
 - **Lighthouse (mobile throttled landing):** Accessibility **100**, Best Practices **96**
 - **Fixture benchmark:** View live confusion matrix and engine ms/frame at `#bench`
 
