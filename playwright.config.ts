@@ -28,6 +28,18 @@ export default defineConfig({
         },
       },
     },
+    {
+      name: "mobile-chromium",
+      use: {
+        ...devices["Pixel 7"],
+        launchOptions: {
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+          ],
+        },
+      },
+    },
   ],
   webServer: {
     command: "npm run build && npm run preview -- --host 127.0.0.1 --port 4173",
