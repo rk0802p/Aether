@@ -442,4 +442,67 @@ describe("hysteresis, state machine, swipe, and two-hand math", () => {
     }
     expect(events.filter((e) => e.type === "select")).toHaveLength(0);
   });
+
+  it("emits pinch-tap select at the pinch-START (pre-pinch buffered) point even when release midpoint drifts", () => {
+    const firstPinch = (pinchNormalFixture as FixtureFrame[])[0];
+    if (!firstPinch) throw new Error("Missing pinch fixture");
+    const basePinchLm = (firstPinch.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x,
+      y,
+      z,
+    }));
+    // Open hand at base position (fills the pre-pinch ring buffer cleanly).
+    const prePinchOpenLm = basePinchLm.map((l, idx) => {
+      if (idx === 4) return { x: l.x + 0.15, y: l.y + 0.08, z: l.z };
+      if (idx === 12 || idx === 16 || idx === 20) {
+        return { x: l.x, y: l.y - 0.15, z: l.z };
+      }
+      return { ...l };
+    });
+    // Release hand with midpoint drifted noticeably downward/right.
+    const driftedReleaseLm = prePinchOpenLm.map((l) => ({
+      x: l.x + 0.12,
+      y: l.y + 0.1,
+      z: l.z,
+    }));
+
+    const engine = createGestureEngine();
+    let grabStartNdc: [number, number] | null = null;
+    let selectNdc: [number, number] | null = null;
+    let releaseNdc: [number, number] | null = null;
+
+    const emit = (e: InputEvent) => {
+      if (e.type === "grab-start") grabStartNdc = [e.ndc[0], e.ndc[1]];
+      if (e.type === "grab-end") releaseNdc = [e.ndc[0], e.ndc[1]];
+      if (e.type === "select") selectNdc = [e.ndc[0], e.ndc[1]];
+    };
+
+    // Prime pre-pinch buffer with open hand frames.
+    for (const t of [0, 33, 66]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: prePinchOpenLm }] },
+        emit,
+      );
+    }
+    // Quick pinch-enter (3 frames).
+    for (const t of [100, 133, 166]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: basePinchLm }] },
+        emit,
+      );
+    }
+    // Release with drifted midpoint (2 frames within PINCH_TAP_MAX_MS).
+    for (const t of [199, 232]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: driftedReleaseLm }] },
+        emit,
+      );
+    }
+
+    expect(grabStartNdc).not.toBeNull();
+    expect(releaseNdc).not.toBeNull();
+    expect(selectNdc).not.toBeNull();
+    expect(selectNdc).toEqual(grabStartNdc);
+    expect(selectNdc).not.toEqual(releaseNdc);
+  });
 });

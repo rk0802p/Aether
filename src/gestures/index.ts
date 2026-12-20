@@ -484,10 +484,11 @@ export function createGestureEngine(
             prePinchCount < PRE_PINCH_BUFFER_SIZE ? 0 : prePinchWriteIdx;
           grabStartNdcScratch[0] = prePinchRingX[oldestIdx] ?? ndcScratch[0];
           grabStartNdcScratch[1] = prePinchRingY[oldestIdx] ?? ndcScratch[1];
-          emit({ type: "grab-start", ndc: grabStartNdcScratch });
         } else {
-          emit({ type: "grab-start", ndc: ndcScratch });
+          grabStartNdcScratch[0] = ndcScratch[0];
+          grabStartNdcScratch[1] = ndcScratch[1];
         }
+        emit({ type: "grab-start", ndc: grabStartNdcScratch });
       } else if (ratio0 < config.PINCH_EXIT) {
         const moveDist = Math.hypot(
           ndcScratch[0] - pinchStartX,
@@ -509,7 +510,7 @@ export function createGestureEngine(
         pinchDuration <= config.PINCH_TAP_MAX_MS &&
         pinchMaxMove < config.PINCH_TAP_MAX_MOVE_NDC
       ) {
-        emit({ type: "select", ndc: ndcScratch });
+        emit({ type: "select", ndc: grabStartNdcScratch });
       }
     }
 
