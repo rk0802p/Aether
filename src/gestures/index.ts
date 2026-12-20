@@ -1,12 +1,12 @@
 import { OneEuroFilter } from "../filters/oneEuro";
 import type { InputEvent } from "../input/inputBus";
 import { mapCameraPointToNdc, mirrorX } from "../input/mapping";
-import { handStore, type GestureLabel } from "../store/handStore";
-import type { HandFrame, TrackedHand } from "../tracking/types";
+import type { GestureLabel } from "../store/handStore";
+import type { Handedness, HandFrame, TrackedHand } from "../tracking/types";
 import { classifyHand } from "./classify";
 import { createClutch } from "./clutch";
 import { GESTURE_CONFIG, type GestureConfig } from "./config";
-import { palmCenter, pinchRatio } from "./geometry";
+import { palmCenter, pinchRatio, pinchRatio3 } from "./geometry";
 import { createHandStateMachine } from "./stateMachine";
 import { createSwipeDetector } from "./swipe";
 import { createTwoHandTracker } from "./twoHand";
@@ -26,6 +26,8 @@ export type GestureEngineState = {
 export type GestureEngineOptions = {
   clutchEnabled?: boolean;
   preferredHandedness?: PreferredHandedness;
+  /** Optional getter for current scene transform (keeps engine free of store imports). */
+  getTransform?: () => { scaleFactor: number; rotateRad: number };
 };
 
 export type GestureEngine = {
@@ -83,10 +85,63 @@ function selectPrimaryHandIndex(
   return 0;
 }
 
+type HandSlotTracker = {
+  active: boolean;
+  wristX: number;
+  wristY: number;
+  handedness: Handedness;
+};
+
+/**
+ * Matches up to 2 incoming hands to persistent slots using nearest wrist
+ * distance with handedness match as a tiebreaker so per-hand state machines
+ * stay bound to the same physical hand when array order swaps.
+ */
+function matchHandSlots(
+  hands: readonly TrackedHand[],
+  slots: readonly [HandSlotTracker, HandSlotTracker],
+  out: [number, number],
+): void {
+  out[0] = -1;
+  out[1] = -1;
+  const h0 = hands[0];
+  const h1 = hands[1];
+  const s0 = slots[0];
+  const s1 = slots[1];
+
+  if (!h0) return;
+
+  const cost = (hand: TrackedHand, slot: HandSlotTracker): number => {
+    if (!slot.active) return 10;
+    const w = hand.landmarks[0];
+    if (!w) return 10;
+    const d = Math.hypot(w.x - slot.wristX, w.y - slot.wristY);
+    return hand.handedness === slot.handedness ? d : d + 0.08;
+  };
+
+  if (!h1) {
+    const c0 = cost(h0, s0);
+    const c1 = cost(h0, s1);
+    out[c1 < c0 ? 1 : 0] = 0;
+    return;
+  }
+
+  const straightCost = cost(h0, s0) + cost(h1, s1);
+  const swappedCost = cost(h0, s1) + cost(h1, s0);
+  if (swappedCost < straightCost) {
+    out[0] = 1;
+    out[1] = 0;
+  } else {
+    out[0] = 0;
+    out[1] = 1;
+  }
+}
+
 /**
  * Pure gesture engine: converts HandFrame landmarks into discrete and continuous
- * InputEvents with One Euro filtering, per-hand hysteresis, optional engage clutch,
- * dwell, swipe, and two-hand scale/rotate.
+ * InputEvents with One Euro filtering, persistent hand-slot tracking,
+ * per-hand hysteresis, optional engage clutch, dwell, pinch-tap, swipe,
+ * and two-hand scale/rotate.
  */
 export function createGestureEngine(
   config: GestureConfig = { ...GESTURE_CONFIG },
@@ -94,9 +149,16 @@ export function createGestureEngine(
 ): GestureEngine {
   const sm0 = createHandStateMachine(config);
   const sm1 = createHandStateMachine(config);
+  const handSlots: [HandSlotTracker, HandSlotTracker] = [
+    { active: false, wristX: 0, wristY: 0, handedness: "Right" },
+    { active: false, wristX: 0, wristY: 0, handedness: "Left" },
+  ];
+  const slotHandIdx: [number, number] = [-1, -1];
   const swipe = createSwipeDetector(config);
   const twoHand = createTwoHandTracker();
   const clutch = createClutch(config);
+  const getTransform =
+    options.getTransform ?? ((): { scaleFactor: number; rotateRad: number } => ({ scaleFactor: 1, rotateRad: 0 }));
 
   let clutchEnabled = options.clutchEnabled ?? false;
   let preferredHandedness: PreferredHandedness =
@@ -118,6 +180,10 @@ export function createGestureEngine(
 
   let wasTracking = false;
   let wasGrabbing = false;
+  let pinchStartMs = 0;
+  let pinchStartX = 0;
+  let pinchStartY = 0;
+  let pinchMaxMove = 0;
   let hasPrevCursor = false;
   let lastWristX: number | null = null;
   let lastWristY: number | null = null;
@@ -166,10 +232,16 @@ export function createGestureEngine(
   const reset = (): void => {
     sm0.reset();
     sm1.reset();
+    handSlots[0].active = false;
+    handSlots[1].active = false;
     clutch.reset();
     resetInteractionState();
     wasTracking = false;
     wasGrabbing = false;
+    pinchStartMs = 0;
+    pinchStartX = 0;
+    pinchStartY = 0;
+    pinchMaxMove = 0;
     engineState.primaryGesture = "none";
     engineState.primaryHandIndex = -1;
     engineState.clutchEngaged = !clutchEnabled;
@@ -209,6 +281,38 @@ export function createGestureEngine(
   ): GestureEngineState => {
     const aspect =
       frame.videoHeight > 0 ? frame.videoWidth / frame.videoHeight : 4 / 3;
+    // Match incoming hands to persistent slots so state machines follow physical hands.
+    matchHandSlots(frame.hands, handSlots, slotHandIdx);
+    const slotHand0 = slotHandIdx[0] >= 0 ? frame.hands[slotHandIdx[0]] : undefined;
+    const slotHand1 = slotHandIdx[1] >= 0 ? frame.hands[slotHandIdx[1]] : undefined;
+
+    if (slotHand0?.landmarks[0]) {
+      handSlots[0].active = true;
+      handSlots[0].wristX = slotHand0.landmarks[0].x;
+      handSlots[0].wristY = slotHand0.landmarks[0].y;
+      handSlots[0].handedness = slotHand0.handedness;
+    } else {
+      handSlots[0].active = false;
+    }
+    if (slotHand1?.landmarks[0]) {
+      handSlots[1].active = true;
+      handSlots[1].wristX = slotHand1.landmarks[0].x;
+      handSlots[1].wristY = slotHand1.landmarks[0].y;
+      handSlots[1].handedness = slotHand1.handedness;
+    } else {
+      handSlots[1].active = false;
+    }
+
+    const rawSlot0 = slotHand0
+      ? classifyHand(slotHand0.landmarks, sm0.getCurrent(), aspect, config, slotHand0.worldLandmarks)
+      : null;
+    const rawSlot1 = slotHand1
+      ? classifyHand(slotHand1.landmarks, sm1.getCurrent(), aspect, config, slotHand1.worldLandmarks)
+      : null;
+
+    const snapSlot0 = sm0.update(rawSlot0, frame.timestampMs);
+    const snapSlot1 = sm1.update(rawSlot1, frame.timestampMs);
+
     const primaryIdx = selectPrimaryHandIndex(
       frame.hands,
       preferredHandedness,
@@ -216,20 +320,14 @@ export function createGestureEngine(
       engineState.cursorNdc,
       config.ACTIVE_REGION,
     );
-    const secondaryIdx = primaryIdx === 0 ? 1 : 0;
+    const primarySlot =
+      primaryIdx >= 0 && slotHandIdx[1] === primaryIdx ? 1 : 0;
     const hand0 = primaryIdx >= 0 ? frame.hands[primaryIdx] : undefined;
-    const hand1 = primaryIdx >= 0 ? frame.hands[secondaryIdx] : undefined;
+    const hand1 =
+      primaryIdx >= 0 ? frame.hands[primaryIdx === 0 ? 1 : 0] : undefined;
+    const snap0 = primarySlot === 0 ? snapSlot0 : snapSlot1;
+    const snap1 = primarySlot === 0 ? snapSlot1 : snapSlot0;
     engineState.primaryHandIndex = primaryIdx;
-
-    const raw0 = hand0
-      ? classifyHand(hand0.landmarks, sm0.getCurrent(), aspect, config)
-      : null;
-    const raw1 = hand1
-      ? classifyHand(hand1.landmarks, sm1.getCurrent(), aspect, config)
-      : null;
-
-    const snap0 = sm0.update(raw0, frame.timestampMs);
-    const snap1 = sm1.update(raw1, frame.timestampMs);
 
     if (snap0.isLost) {
       if (wasTracking) {
@@ -305,7 +403,10 @@ export function createGestureEngine(
       return engineState;
     }
 
-    const ratio0 = pinchRatio(hand0.landmarks, aspect);
+    const ratio0 =
+      hand0.worldLandmarks && hand0.worldLandmarks.length >= 21
+        ? pinchRatio3(hand0.worldLandmarks)
+        : pinchRatio(hand0.landmarks, aspect);
     const useMidpoint =
       thumb0 !== undefined &&
       (gesture0 === "pinch" || ratio0 < config.PINCH_EXIT);
@@ -342,14 +443,15 @@ export function createGestureEngine(
         lastWristX = null;
         lastWristY = null;
 
+        const currentTransform = getTransform();
         const twoResult = twoHand.update(
           true,
           mirrorX(tip0.x),
           tip0.y,
           mirrorX(tip1.x),
           tip1.y,
-          handStore.scaleFactor,
-          handStore.rotateRad,
+          currentTransform.scaleFactor,
+          currentTransform.rotateRad,
         );
         engineState.isTwoHand = true;
         if (twoResult) {
@@ -373,6 +475,10 @@ export function createGestureEngine(
       lastWristY = null;
       if (!wasGrabbing) {
         wasGrabbing = true;
+        pinchStartMs = frame.timestampMs;
+        pinchStartX = ndcScratch[0];
+        pinchStartY = ndcScratch[1];
+        pinchMaxMove = 0;
         if (prePinchCount > 0) {
           const oldestIdx =
             prePinchCount < PRE_PINCH_BUFFER_SIZE ? 0 : prePinchWriteIdx;
@@ -382,6 +488,13 @@ export function createGestureEngine(
         } else {
           emit({ type: "grab-start", ndc: ndcScratch });
         }
+      } else if (ratio0 < config.PINCH_EXIT) {
+        const moveDist = Math.hypot(
+          ndcScratch[0] - pinchStartX,
+          ndcScratch[1] - pinchStartY,
+        );
+        if (moveDist > pinchMaxMove) pinchMaxMove = moveDist;
+        emit({ type: "grab-move", ndc: ndcScratch });
       } else {
         emit({ type: "grab-move", ndc: ndcScratch });
       }
@@ -390,7 +503,14 @@ export function createGestureEngine(
 
     if (wasGrabbing) {
       wasGrabbing = false;
+      const pinchDuration = frame.timestampMs - pinchStartMs;
       emit({ type: "grab-end", ndc: ndcScratch });
+      if (
+        pinchDuration <= config.PINCH_TAP_MAX_MS &&
+        pinchMaxMove < config.PINCH_TAP_MAX_MOVE_NDC
+      ) {
+        emit({ type: "select", ndc: ndcScratch });
+      }
     }
 
     // Single-hand fist -> rotate from wrist delta

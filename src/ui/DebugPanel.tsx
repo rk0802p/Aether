@@ -104,7 +104,7 @@ export function DebugPanel({
       fpsSmoothed = fpsSmoothed === 0 ? instantFps : fpsSmoothed * 0.9 + instantFps * 0.1;
 
       if (metricsRef.current) {
-        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms`;
+        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms (${handStore.latencySource})`;
       }
       rafId = requestAnimationFrame(tick);
     };

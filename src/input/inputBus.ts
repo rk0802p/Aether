@@ -1,7 +1,14 @@
+/**
+ * Normalized spatial input event.
+ *
+ * Hot-path contract: `ndc` tuples are `readonly` views that may reference a
+ * reused scratch tuple inside the gesture engine. Listeners that need to keep
+ * coordinates beyond the synchronous callback MUST copy `[ndc[0], ndc[1]]`.
+ */
 export type InputEvent =
-  | { type: "hover"; ndc: [number, number] }
-  | { type: "select"; ndc: [number, number] }
-  | { type: "grab-start" | "grab-move" | "grab-end"; ndc: [number, number] }
+  | { type: "hover"; ndc: readonly [number, number] }
+  | { type: "select"; ndc: readonly [number, number] }
+  | { type: "grab-start" | "grab-move" | "grab-end"; ndc: readonly [number, number] }
   | { type: "rotate"; dx: number; dy: number }
   | { type: "scale"; factor: number; rotateRad: number }
   | { type: "reset-view" }

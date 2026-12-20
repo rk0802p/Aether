@@ -17,6 +17,10 @@ export const GESTURE_CONFIG = {
   DWELL_MS: 700,
   /** Maximum NDC cursor drift allowed during dwell before the timer resets. */
   DWELL_RADIUS_NDC: 0.06,
+  /** Maximum duration (ms) of a quick pinch-and-release to count as a tap select. */
+  PINCH_TAP_MAX_MS: 250,
+  /** Maximum NDC cursor movement allowed during a pinch-tap select. */
+  PINCH_TAP_MAX_MOVE_NDC: 0.03,
   /** Minimum palm-center speed (normalized screen widths / second) to trigger a swipe. */
   SWIPE_MIN_SPEED: 1.6,
   /** Minimum horizontal travel inside the swipe window. */
@@ -60,6 +64,8 @@ export type GestureConfig = {
   MIN_FRAMES_EXIT: number;
   DWELL_MS: number;
   DWELL_RADIUS_NDC: number;
+  PINCH_TAP_MAX_MS: number;
+  PINCH_TAP_MAX_MOVE_NDC: number;
   SWIPE_MIN_SPEED: number;
   SWIPE_MIN_DISTANCE: number;
   SWIPE_WINDOW_MS: number;

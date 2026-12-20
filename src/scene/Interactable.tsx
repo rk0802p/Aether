@@ -45,7 +45,7 @@ export function Interactable({
 
   useEffect(() => {
     const state = stateRef.current;
-    const testHit = (ndc: [number, number]): THREE.Vector3 | null => {
+    const testHit = (ndc: readonly [number, number]): THREE.Vector3 | null => {
       const group = groupRef.current;
       if (!group) return null;
       ndcVec.set(ndc[0], ndc[1]);

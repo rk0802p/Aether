@@ -1,5 +1,6 @@
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { handStore } from "../store/handStore";
+import { mapHandedness } from "./handedness";
 import type { HandFrame, Handedness, Landmark, TrackedHand } from "./types";
 
 const MAX_HANDS = 2;
@@ -82,8 +83,8 @@ export function startTrackingLoop(
 
   // Preallocated hand buffers so per-frame updates never allocate.
   const handPool: TrackedHand[] = [
-    { landmarks: createLandmarkPool(), handedness: "Right" },
-    { landmarks: createLandmarkPool(), handedness: "Left" },
+    { landmarks: createLandmarkPool(), worldLandmarks: createLandmarkPool(), handedness: "Right" },
+    { landmarks: createLandmarkPool(), worldLandmarks: createLandmarkPool(), handedness: "Left" },
   ];
   const frame: HandFrame = {
     timestampMs: 0,
@@ -100,7 +101,7 @@ export function startTrackingLoop(
   let lastInferenceMs = 0;
   let emaInferenceMs = 0;
 
-  const processFrame = (): void => {
+  const processFrame = (metadata?: VideoFrameCallbackMetadata): void => {
     if (stopped) return;
 
     if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
@@ -135,6 +136,8 @@ export function startTrackingLoop(
         frame.inferenceMs = inferenceMs;
         frame.videoWidth = video.videoWidth;
         frame.videoHeight = video.videoHeight;
+        frame.captureTimeMs = metadata?.captureTime;
+        frame.expectedDisplayTimeMs = metadata?.expectedDisplayTime;
         frame.hands.length = 0;
 
         const count = Math.min(result.landmarks.length, MAX_HANDS);
@@ -144,8 +147,9 @@ export function startTrackingLoop(
           if (!rawHand || !targetHand) continue;
 
           const handednessLabel = result.handedness[h]?.[0]?.categoryName;
-          const handedness: Handedness = handednessLabel === "Left" ? "Left" : "Right";
-          targetHand.handedness = handedness;
+          const rawHandedness: Handedness = handednessLabel === "Left" ? "Left" : "Right";
+          // Raw camera video is fed un-mirrored; CSS only mirrors the preview element.
+          targetHand.handedness = mapHandedness(rawHandedness, false);
 
           const lmCount = Math.min(rawHand.length, LANDMARKS_PER_HAND);
           for (let i = 0; i < lmCount; i++) {
@@ -155,6 +159,20 @@ export function startTrackingLoop(
             dst.x = src.x;
             dst.y = src.y;
             dst.z = src.z;
+          }
+
+          const rawWorld = result.worldLandmarks[h];
+          const dstWorldPool = targetHand.worldLandmarks;
+          if (rawWorld && dstWorldPool) {
+            const worldCount = Math.min(rawWorld.length, LANDMARKS_PER_HAND);
+            for (let i = 0; i < worldCount; i++) {
+              const src = rawWorld[i];
+              const dst = dstWorldPool[i];
+              if (!src || !dst) continue;
+              dst.x = src.x;
+              dst.y = src.y;
+              dst.z = src.z;
+            }
           }
           frame.hands.push(targetHand);
         }
@@ -171,8 +189,8 @@ export function startTrackingLoop(
   const scheduleNext = (): void => {
     if (stopped) return;
     if (requestVfc) {
-      handleId = requestVfc(() => {
-        processFrame();
+      handleId = requestVfc((_now, metadata) => {
+        processFrame(metadata);
       });
     } else {
       handleId = requestAnimationFrame(() => {

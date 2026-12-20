@@ -10,6 +10,7 @@ export type Handedness = "Left" | "Right";
 
 export type TrackedHand = {
   landmarks: Landmark[];
+  worldLandmarks?: Landmark[];
   handedness: Handedness;
 };
 
@@ -19,6 +20,8 @@ export type HandFrame = {
   videoWidth: number;
   videoHeight: number;
   hands: TrackedHand[];
+  captureTimeMs?: number;
+  expectedDisplayTimeMs?: number;
 };
 
 export type { TrackingStatus };

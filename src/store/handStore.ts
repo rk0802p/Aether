@@ -26,6 +26,7 @@ export type HandStore = {
   lastFrameMs: number;
   inferenceMs: number;
   latencyMs: number;
+  latencySource: "rvfc" | "est";
 };
 
 /**
@@ -50,4 +51,5 @@ export const handStore: HandStore = {
   lastFrameMs: 0,
   inferenceMs: 0,
   latencyMs: 0,
+  latencySource: "est",
 };

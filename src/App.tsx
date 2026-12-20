@@ -80,6 +80,10 @@ export function App() {
   const [engine] = useState<GestureEngine>(() =>
     createGestureEngine(gestureConfig, {
       clutchEnabled: useUiStore.getState().clutchEnabled,
+      getTransform: () => ({
+        scaleFactor: handStore.scaleFactor,
+        rotateRad: handStore.rotateRad,
+      }),
     }),
   );
   const engineRef = useRef<GestureEngine>(engine);
@@ -223,7 +227,20 @@ export function App() {
 
     if (isLive) {
       const now = performance.now();
-      handStore.latencyMs = Math.max(0, now - frame.timestampMs);
+      if (
+        frame.expectedDisplayTimeMs !== undefined &&
+        frame.captureTimeMs !== undefined &&
+        frame.expectedDisplayTimeMs >= frame.captureTimeMs
+      ) {
+        handStore.latencyMs = frame.expectedDisplayTimeMs - frame.captureTimeMs;
+        handStore.latencySource = "rvfc";
+      } else if (frame.captureTimeMs !== undefined) {
+        handStore.latencyMs = Math.max(0, now - frame.captureTimeMs);
+        handStore.latencySource = "rvfc";
+      } else {
+        handStore.latencyMs = Math.max(0, now - frame.timestampMs);
+        handStore.latencySource = "est";
+      }
 
       if (now - lastQualitySampleMsRef.current >= 500 && videoRef.current) {
         lastQualitySampleMsRef.current = now;
@@ -442,7 +459,7 @@ export function App() {
     if (!stage) return;
 
     let lastCursorMs = performance.now();
-    const updateCursor = (ndc: [number, number]): void => {
+    const updateCursor = (ndc: readonly [number, number]): void => {
       const now = performance.now();
       const dtSec = Math.max((now - lastCursorMs) / 1000, 0.008);
       lastCursorMs = now;

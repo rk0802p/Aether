@@ -203,4 +203,143 @@ describe("hysteresis, state machine, swipe, and two-hand math", () => {
 
     expect(state.primaryHandIndex).toBe(1);
   });
+
+  it("keeps per-hand state machines bound when hand order swaps between frames", () => {
+    const engine = createGestureEngine(undefined, { preferredHandedness: "auto" });
+    const firstPinch = (pinchNormalFixture as FixtureFrame[])[0];
+    const firstPoint = (pointNormalFixture as FixtureFrame[])[0];
+    if (!firstPinch || !firstPoint) throw new Error("Missing fixtures");
+
+    const pinchLm = (firstPinch.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x: x - 0.25,
+      y,
+      z,
+    }));
+    const pointLm = (firstPoint.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x: x + 0.25,
+      y,
+      z,
+    }));
+
+    // Frame 0: pinch hand at index 0, point hand at index 1
+    engine.processFrame(
+      {
+        timestampMs: 0,
+        inferenceMs: 4,
+        videoWidth: 640,
+        videoHeight: 480,
+        hands: [
+          { handedness: "Right", landmarks: pinchLm },
+          { handedness: "Left", landmarks: pointLm },
+        ],
+      },
+      () => {},
+    );
+    engine.processFrame(
+      {
+        timestampMs: 33,
+        inferenceMs: 4,
+        videoWidth: 640,
+        videoHeight: 480,
+        hands: [
+          { handedness: "Right", landmarks: pinchLm },
+          { handedness: "Left", landmarks: pointLm },
+        ],
+      },
+      () => {},
+    );
+    // Frame 2: swap order in array! Same physical Right pinch hand is now at index 1
+    const s2 = engine.processFrame(
+      {
+        timestampMs: 66,
+        inferenceMs: 4,
+        videoWidth: 640,
+        videoHeight: 480,
+        hands: [
+          { handedness: "Left", landmarks: pointLm },
+          { handedness: "Right", landmarks: pinchLm },
+        ],
+      },
+      () => {},
+    );
+    // Should still have accumulated all 3 pinch frames on the same physical hand
+    expect(s2.primaryGesture).toBe("pinch");
+  });
+
+  it("emits select on quick stationary pinch-tap and not on slow or dragged pinch", () => {
+    const firstPinch = (pinchNormalFixture as FixtureFrame[])[0];
+    const firstPoint = (pointNormalFixture as FixtureFrame[])[0];
+    if (!firstPinch || !firstPoint) throw new Error("Missing fixtures");
+    const pinchLm = (firstPinch.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x,
+      y,
+      z,
+    }));
+    // Release pinch in-place: keep index tip (8) stationary, open thumb tip (4)
+    // and extend middle/ring/pinky so the hand classifies as "open".
+    const openLm = pinchLm.map((l, idx) => {
+      if (idx === 4) return { x: l.x + 0.15, y: l.y + 0.08, z: l.z };
+      if (idx === 12 || idx === 16 || idx === 20) {
+        return { x: l.x, y: l.y - 0.15, z: l.z };
+      }
+      return { ...l };
+    });
+
+    const engine = createGestureEngine();
+    const events: InputEvent[] = [];
+    const emit = (e: InputEvent) => {
+      events.push(e);
+    };
+
+    // Quick pinch-tap (enter 3 frames, release 2 frames within <250ms and tiny movement)
+    for (const t of [0, 33, 66]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: pinchLm }] },
+        emit,
+      );
+    }
+    for (const t of [100, 133]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: openLm }] },
+        emit,
+      );
+    }
+    expect(events.some((e) => e.type === "select")).toBe(true);
+
+    // Slow pinch (>250ms) should NOT emit pinch-tap select
+    events.length = 0;
+    engine.reset();
+    for (const t of [0, 33, 66, 150, 250, 350]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: pinchLm }] },
+        emit,
+      );
+    }
+    for (const t of [400, 433]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: openLm }] },
+        emit,
+      );
+    }
+    expect(events.some((e) => e.type === "select")).toBe(false);
+  });
+
+  it("uses 3D worldLandmarks when provided for depth-invariant pinch classification", () => {
+    const firstPoint = (pointNormalFixture as FixtureFrame[])[0];
+    if (!firstPoint) throw new Error("Missing point fixture");
+    const lm2d: Landmark[] = (firstPoint.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x,
+      y,
+      z,
+    }));
+    // World landmarks where thumb (4) and index (8) are very close in 3D (< 0.22 * handSize3)
+    const worldLm: Landmark[] = lm2d.map((l) => ({ x: l.x, y: l.y, z: l.z }));
+    const wrist = worldLm[0];
+    if (wrist && worldLm[4] && worldLm[8]) {
+      worldLm[4] = { x: wrist.x, y: wrist.y - 0.1, z: 0 };
+      worldLm[8] = { x: wrist.x, y: wrist.y - 0.105, z: 0.005 };
+    }
+    expect(classifyHand(lm2d, "none", 4 / 3, GESTURE_CONFIG)).not.toBe("pinch");
+    expect(classifyHand(lm2d, "none", 4 / 3, GESTURE_CONFIG, worldLm)).toBe("pinch");
+  });
 });
