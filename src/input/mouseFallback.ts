@@ -79,21 +79,24 @@ export function clientToNdc(
 }
 
 /**
- * Attaches mouse, touch, wheel, and keyboard listeners to a target element and
- * emits normalized InputEvents onto the InputBus. Returns a teardown function.
+ * Attaches unified Pointer Events (mouse, pen, touch + multi-pointer pinch),
+ * wheel, and keyboard listeners to a target element and emits normalized
+ * InputEvents onto the InputBus. Returns a teardown function.
  */
 export function attachMouseFallback(
   element: HTMLElement,
   bus: InputBus,
 ): () => void {
   let dragMode: "none" | "grab" | "rotate" = "none";
+  let activePointerId: number | null = null;
   let downX = 0;
   let downY = 0;
   let lastX = 0;
   let lastY = 0;
   let didDrag = false;
-  let activeTouchId: number | null = null;
-  let pinchTouches: [number, number] | null = null;
+
+  const activeTouchPointers = new Map<number, { x: number; y: number }>();
+  let pinchIds: [number, number] | null = null;
   let pinchStartDist = 1;
   let pinchStartAngle = 0;
   let pinchStartScale = 1;
@@ -102,8 +105,107 @@ export function attachMouseFallback(
   const getNdc = (clientX: number, clientY: number): [number, number] =>
     clientToNdc(clientX, clientY, element.getBoundingClientRect());
 
-  const onMouseMove = (e: MouseEvent): void => {
+  const capturePointer = (pointerId: number): void => {
+    try {
+      element.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic events or unsupported environments may reject capture.
+    }
+  };
+
+  const releasePointer = (pointerId: number): void => {
+    try {
+      element.releasePointerCapture(pointerId);
+    } catch {
+      // Pointer may already be released by the browser.
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent): void => {
+    if (isUiEventTarget(e.target)) return;
+
+    if (e.pointerType === "touch") {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      capturePointer(e.pointerId);
+
+      if (activeTouchPointers.size === 2) {
+        if (activePointerId !== null && didDrag) {
+          bus.emit({ type: "grab-end", ndc: getNdc(lastX, lastY) });
+        }
+        activePointerId = null;
+        dragMode = "none";
+        didDrag = false;
+
+        const entries = Array.from(activeTouchPointers.entries());
+        const first = entries[0];
+        const second = entries[1];
+        if (!first || !second) return;
+        const [id0, p0] = first;
+        const [id1, p1] = second;
+        pinchIds = [id0, id1];
+        pinchStartDist = Math.max(Math.hypot(p1.x - p0.x, p1.y - p0.y), 1);
+        pinchStartAngle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        pinchStartScale = handStore.scaleFactor;
+        pinchStartRotateRad = handStore.rotateRad;
+        return;
+      }
+
+      if (activeTouchPointers.size > 2 || pinchIds !== null) return;
+      activePointerId = e.pointerId;
+      dragMode = "grab";
+      downX = e.clientX;
+      downY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      didDrag = false;
+      bus.emit({ type: "hover", ndc: getNdc(e.clientX, e.clientY) });
+      return;
+    }
+
+    // Mouse or pen input
+    if (e.button === 0) {
+      dragMode = "grab";
+    } else if (e.button === 2) {
+      dragMode = "rotate";
+    } else {
+      return;
+    }
+
+    activePointerId = e.pointerId;
+    capturePointer(e.pointerId);
+    downX = e.clientX;
+    downY = e.clientY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    didDrag = false;
+  };
+
+  const onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === "touch" && activeTouchPointers.has(e.pointerId)) {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinchIds !== null) {
+        const p0 = activeTouchPointers.get(pinchIds[0]);
+        const p1 = activeTouchPointers.get(pinchIds[1]);
+        if (!p0 || !p1) return;
+        const next = computeTouchPinchTransform(
+          pinchStartDist,
+          pinchStartAngle,
+          pinchStartScale,
+          pinchStartRotateRad,
+          p0.x,
+          p0.y,
+          p1.x,
+          p1.y,
+        );
+        handStore.scaleFactor = next.factor;
+        handStore.rotateRad = next.rotateRad;
+        bus.emit({ type: "scale", factor: next.factor, rotateRad: next.rotateRad });
+        return;
+      }
+    }
+
     if (dragMode === "none" && isUiEventTarget(e.target)) return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
 
     const ndc = getNdc(e.clientX, e.clientY);
     bus.emit({ type: "hover", ndc });
@@ -134,31 +236,43 @@ export function attachMouseFallback(
     }
   };
 
-  const onMouseDown = (e: MouseEvent): void => {
-    if (isUiEventTarget(e.target)) return;
-    downX = e.clientX;
-    downY = e.clientY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    didDrag = false;
-
-    if (e.button === 0) {
-      dragMode = "grab";
-    } else if (e.button === 2) {
-      dragMode = "rotate";
+  const finishPointer = (e: PointerEvent, cancelled: boolean): void => {
+    if (e.pointerType === "touch") {
+      activeTouchPointers.delete(e.pointerId);
+      releasePointer(e.pointerId);
+      if (pinchIds !== null) {
+        if (
+          e.pointerId === pinchIds[0] ||
+          e.pointerId === pinchIds[1] ||
+          activeTouchPointers.size < 2
+        ) {
+          pinchIds = null;
+        }
+        return;
+      }
     }
-  };
 
-  const onMouseUp = (e: MouseEvent): void => {
-    if (dragMode === "none") return;
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    releasePointer(e.pointerId);
     const ndc = getNdc(e.clientX, e.clientY);
+
     if (dragMode === "grab" && didDrag) {
       bus.emit({ type: "grab-end", ndc });
-    } else if (dragMode === "grab" && !didDrag && e.button === 0) {
+    } else if (!cancelled && dragMode === "grab" && !didDrag && e.button === 0) {
       bus.emit({ type: "select", ndc });
     }
+
+    activePointerId = null;
     dragMode = "none";
     didDrag = false;
+  };
+
+  const onPointerUp = (e: PointerEvent): void => {
+    finishPointer(e, false);
+  };
+
+  const onPointerCancel = (e: PointerEvent): void => {
+    finishPointer(e, true);
   };
 
   const onContextMenu = (e: MouseEvent): void => {
@@ -176,112 +290,6 @@ export function attachMouseFallback(
     );
     handStore.scaleFactor = nextScale;
     bus.emit({ type: "scale", factor: nextScale, rotateRad: handStore.rotateRad });
-  };
-
-  const onTouchStart = (e: TouchEvent): void => {
-    if (isUiEventTarget(e.target)) return;
-
-    if (e.touches.length === 2) {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (!t0 || !t1) return;
-      if (activeTouchId !== null && didDrag) {
-        bus.emit({ type: "grab-end", ndc: getNdc(lastX, lastY) });
-      }
-      activeTouchId = null;
-      didDrag = false;
-      pinchTouches = [t0.identifier, t1.identifier];
-      pinchStartDist = Math.max(
-        Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
-        1,
-      );
-      pinchStartAngle = Math.atan2(
-        t1.clientY - t0.clientY,
-        t1.clientX - t0.clientX,
-      );
-      pinchStartScale = handStore.scaleFactor;
-      pinchStartRotateRad = handStore.rotateRad;
-      return;
-    }
-
-    const touch = e.changedTouches[0];
-    if (!touch || activeTouchId !== null || pinchTouches !== null) return;
-    activeTouchId = touch.identifier;
-    downX = touch.clientX;
-    downY = touch.clientY;
-    lastX = touch.clientX;
-    lastY = touch.clientY;
-    didDrag = false;
-    bus.emit({ type: "hover", ndc: getNdc(touch.clientX, touch.clientY) });
-  };
-
-  const onTouchMove = (e: TouchEvent): void => {
-    if (pinchTouches !== null && e.touches.length >= 2) {
-      const [id0, id1] = pinchTouches;
-      const allTouches = Array.from(e.touches);
-      const t0 = allTouches.find((t) => t.identifier === id0);
-      const t1 = allTouches.find((t) => t.identifier === id1);
-      if (!t0 || !t1) return;
-      const next = computeTouchPinchTransform(
-        pinchStartDist,
-        pinchStartAngle,
-        pinchStartScale,
-        pinchStartRotateRad,
-        t0.clientX,
-        t0.clientY,
-        t1.clientX,
-        t1.clientY,
-      );
-      handStore.scaleFactor = next.factor;
-      handStore.rotateRad = next.rotateRad;
-      bus.emit({ type: "scale", factor: next.factor, rotateRad: next.rotateRad });
-      return;
-    }
-
-    if (activeTouchId === null) return;
-    const touch = Array.from(e.changedTouches).find(
-      (t) => t.identifier === activeTouchId,
-    );
-    if (!touch) return;
-    lastX = touch.clientX;
-    lastY = touch.clientY;
-    const ndc = getNdc(touch.clientX, touch.clientY);
-    bus.emit({ type: "hover", ndc });
-
-    if (!didDrag && Math.hypot(touch.clientX - downX, touch.clientY - downY) >= DRAG_THRESHOLD_PX) {
-      didDrag = true;
-      bus.emit({ type: "grab-start", ndc: getNdc(downX, downY) });
-    }
-    if (didDrag) {
-      bus.emit({ type: "grab-move", ndc });
-    }
-  };
-
-  const onTouchEnd = (e: TouchEvent): void => {
-    if (pinchTouches !== null) {
-      const [id0, id1] = pinchTouches;
-      const endedPinch = Array.from(e.changedTouches).some(
-        (t) => t.identifier === id0 || t.identifier === id1,
-      );
-      if (endedPinch || e.touches.length < 2) {
-        pinchTouches = null;
-      }
-      return;
-    }
-
-    if (activeTouchId === null) return;
-    const touch = Array.from(e.changedTouches).find(
-      (t) => t.identifier === activeTouchId,
-    );
-    if (!touch) return;
-    const ndc = getNdc(touch.clientX, touch.clientY);
-    if (didDrag) {
-      bus.emit({ type: "grab-end", ndc });
-    } else {
-      bus.emit({ type: "select", ndc });
-    }
-    activeTouchId = null;
-    didDrag = false;
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -314,27 +322,25 @@ export function attachMouseFallback(
     }
   };
 
-  element.addEventListener("mousemove", onMouseMove);
-  element.addEventListener("mousedown", onMouseDown);
-  window.addEventListener("mouseup", onMouseUp);
+  element.addEventListener("pointerdown", onPointerDown);
+  element.addEventListener("pointermove", onPointerMove);
+  element.addEventListener("pointerup", onPointerUp);
+  element.addEventListener("pointercancel", onPointerCancel);
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerCancel);
   element.addEventListener("contextmenu", onContextMenu);
   element.addEventListener("wheel", onWheel, { passive: false });
-  element.addEventListener("touchstart", onTouchStart, { passive: true });
-  element.addEventListener("touchmove", onTouchMove, { passive: true });
-  window.addEventListener("touchend", onTouchEnd);
-  window.addEventListener("touchcancel", onTouchEnd);
   window.addEventListener("keydown", onKeyDown);
 
   return () => {
-    element.removeEventListener("mousemove", onMouseMove);
-    element.removeEventListener("mousedown", onMouseDown);
-    window.removeEventListener("mouseup", onMouseUp);
+    element.removeEventListener("pointerdown", onPointerDown);
+    element.removeEventListener("pointermove", onPointerMove);
+    element.removeEventListener("pointerup", onPointerUp);
+    element.removeEventListener("pointercancel", onPointerCancel);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
     element.removeEventListener("contextmenu", onContextMenu);
     element.removeEventListener("wheel", onWheel);
-    element.removeEventListener("touchstart", onTouchStart);
-    element.removeEventListener("touchmove", onTouchMove);
-    window.removeEventListener("touchend", onTouchEnd);
-    window.removeEventListener("touchcancel", onTouchEnd);
     window.removeEventListener("keydown", onKeyDown);
   };
 }

@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createInputBus, type InputEvent } from "../../src/input/inputBus";
 import {
+  attachMouseFallback,
   clientToNdc,
   computeTouchPinchTransform,
   isUiEventTarget,
@@ -78,5 +80,186 @@ describe("UI & keyboard target guards", () => {
     // Clamps extreme pinch distances to [0.5, 2.5]
     expect(computeTouchPinchTransform(100, 0, 1, 0, 0, 0, 500, 0).factor).toBe(2.5);
     expect(computeTouchPinchTransform(100, 0, 1, 0, 0, 0, 10, 0).factor).toBe(0.5);
+  });
+});
+
+function createMockEventTarget() {
+  const listeners = new Map<string, Set<(e: unknown) => void>>();
+  return {
+    addEventListener(type: string, fn: (e: unknown) => void) {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: (e: unknown) => void) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatch(type: string, event: unknown) {
+      for (const fn of listeners.get(type) ?? []) fn(event);
+    },
+    hasListener(type: string) {
+      return (listeners.get(type)?.size ?? 0) > 0;
+    },
+  };
+}
+
+describe("attachMouseFallback (Pointer Events parity)", () => {
+  const origWindow = globalThis.window;
+
+  afterEach(() => {
+    globalThis.window = origWindow;
+  });
+
+  function setup() {
+    const win = createMockEventTarget();
+    globalThis.window = win as unknown as Window & typeof globalThis;
+    const captured: number[] = [];
+    const released: number[] = [];
+    const target = createMockEventTarget();
+    const element = {
+      ...target,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      setPointerCapture: vi.fn((id: number) => {
+        captured.push(id);
+      }),
+      releasePointerCapture: vi.fn((id: number) => {
+        released.push(id);
+      }),
+    };
+    const bus = createInputBus();
+    const events: InputEvent[] = [];
+    bus.subscribe((e) => events.push(e));
+    const detach = attachMouseFallback(element as unknown as HTMLElement, bus);
+    return { element, win, events, captured, released, detach };
+  }
+
+  it("registers pointer event listeners instead of legacy mouse/touch listeners", () => {
+    const { element, detach } = setup();
+    expect(element.hasListener("pointerdown")).toBe(true);
+    expect(element.hasListener("pointermove")).toBe(true);
+    expect(element.hasListener("mousedown")).toBe(false);
+    expect(element.hasListener("touchstart")).toBe(false);
+    detach();
+    expect(element.hasListener("pointerdown")).toBe(false);
+  });
+
+  it("handles mouse, pen, and touch tap/drag with pointer capture parity", () => {
+    for (const pointerType of ["mouse", "pen", "touch"] as const) {
+      const { element, events, captured, released, detach } = setup();
+      // Tap
+      element.dispatch("pointerdown", {
+        pointerId: 1,
+        pointerType,
+        button: 0,
+        buttons: 1,
+        clientX: 400,
+        clientY: 300,
+        target: null,
+      });
+      element.dispatch("pointerup", {
+        pointerId: 1,
+        pointerType,
+        button: 0,
+        buttons: 0,
+        clientX: 400,
+        clientY: 300,
+        target: null,
+      });
+      expect(events.some((e) => e.type === "select"), `${pointerType} tap should select`).toBe(true);
+      expect(captured).toContain(1);
+      expect(released).toContain(1);
+
+      // Drag
+      events.length = 0;
+      element.dispatch("pointerdown", {
+        pointerId: 2,
+        pointerType,
+        button: 0,
+        buttons: 1,
+        clientX: 400,
+        clientY: 300,
+        target: null,
+      });
+      element.dispatch("pointermove", {
+        pointerId: 2,
+        pointerType,
+        button: 0,
+        buttons: 1,
+        clientX: 440,
+        clientY: 320,
+        target: null,
+      });
+      element.dispatch("pointerup", {
+        pointerId: 2,
+        pointerType,
+        button: 0,
+        buttons: 0,
+        clientX: 440,
+        clientY: 320,
+        target: null,
+      });
+      expect(events.some((e) => e.type === "grab-start"), `${pointerType} drag grab-start`).toBe(true);
+      expect(events.some((e) => e.type === "grab-move"), `${pointerType} drag grab-move`).toBe(true);
+      expect(events.some((e) => e.type === "grab-end"), `${pointerType} drag grab-end`).toBe(true);
+      detach();
+    }
+  });
+
+  it("supports two-pointer touch pinch to emit scale and cancel cleanly on pointercancel", () => {
+    const { element, events, detach } = setup();
+    element.dispatch("pointerdown", {
+      pointerId: 10,
+      pointerType: "touch",
+      button: 0,
+      buttons: 1,
+      clientX: 300,
+      clientY: 300,
+      target: null,
+    });
+    element.dispatch("pointerdown", {
+      pointerId: 11,
+      pointerType: "touch",
+      button: 0,
+      buttons: 1,
+      clientX: 500,
+      clientY: 300,
+      target: null,
+    });
+    element.dispatch("pointermove", {
+      pointerId: 11,
+      pointerType: "touch",
+      button: 0,
+      buttons: 1,
+      clientX: 600,
+      clientY: 300,
+      target: null,
+    });
+    const scaleEvents = events.filter((e) => e.type === "scale");
+    expect(scaleEvents.length).toBeGreaterThanOrEqual(1);
+
+    element.dispatch("pointercancel", {
+      pointerId: 11,
+      pointerType: "touch",
+      button: 0,
+      buttons: 0,
+      clientX: 600,
+      clientY: 300,
+      target: null,
+    });
+    events.length = 0;
+    element.dispatch("pointermove", {
+      pointerId: 10,
+      pointerType: "touch",
+      button: 0,
+      buttons: 1,
+      clientX: 320,
+      clientY: 300,
+      target: null,
+    });
+    expect(events.some((e) => e.type === "scale")).toBe(false);
+    detach();
   });
 });
