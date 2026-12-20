@@ -30,6 +30,8 @@ export type HandStore = {
   renderedFrames: number;
   rawHandedness: "Left" | "Right" | "--";
   correctedHandedness: "Left" | "Right" | "--";
+  pinchRatio2d: number;
+  pinchRatio3d: number | null;
 };
 
 /**
@@ -58,4 +60,6 @@ export const handStore: HandStore = {
   renderedFrames: 0,
   rawHandedness: "--",
   correctedHandedness: "--",
+  pinchRatio2d: 0,
+  pinchRatio3d: null,
 };

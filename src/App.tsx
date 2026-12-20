@@ -4,6 +4,7 @@ import { playSfx } from "./audio/sfx";
 import { loadCalibration } from "./calibration";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
+import { pinchRatio, pinchRatio3 } from "./gestures/geometry";
 import { inputBus } from "./input/inputBus";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
@@ -197,6 +198,13 @@ export function App() {
     const primary =
       state.primaryHandIndex >= 0 ? frame.hands[state.primaryHandIndex] : undefined;
     if (primary) {
+      const aspect =
+        frame.videoHeight > 0 ? frame.videoWidth / frame.videoHeight : 4 / 3;
+      handStore.pinchRatio2d = pinchRatio(primary.landmarks, aspect);
+      handStore.pinchRatio3d =
+        primary.worldLandmarks && primary.worldLandmarks.length >= 21
+          ? pinchRatio3(primary.worldLandmarks)
+          : null;
       handStore.ghostActive = true;
       for (let i = 0; i < 21; i++) {
         const lm = primary.landmarks[i];
@@ -207,6 +215,8 @@ export function App() {
         handStore.ghostLandmarks[base + 2] = lm.z;
       }
     } else {
+      handStore.pinchRatio2d = 0;
+      handStore.pinchRatio3d = null;
       handStore.ghostActive = false;
     }
 

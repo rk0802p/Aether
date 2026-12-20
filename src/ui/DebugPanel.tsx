@@ -112,7 +112,9 @@ export function DebugPanel({
       rFpsSmoothed = rFpsSmoothed === 0 ? instantRFps : rFpsSmoothed * 0.9 + instantRFps * 0.1;
 
       if (metricsRef.current) {
-        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | rFPS ${rFpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms (${handStore.latencySource}) | Hand ${handStore.rawHandedness}→${handStore.correctedHandedness}`;
+        const p2 = handStore.pinchRatio2d > 0 ? handStore.pinchRatio2d.toFixed(2) : "--";
+        const p3 = handStore.pinchRatio3d !== null ? handStore.pinchRatio3d.toFixed(2) : "--";
+        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | rFPS ${rFpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms (${handStore.latencySource}) | Hand ${handStore.rawHandedness}→${handStore.correctedHandedness} | Pinch ${p2}/${p3}`;
       }
       rafId = requestAnimationFrame(tick);
     };
