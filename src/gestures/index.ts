@@ -6,7 +6,8 @@ import type { Handedness, HandFrame, TrackedHand } from "../tracking/types";
 import { classifyHand } from "./classify";
 import { createClutch } from "./clutch";
 import { GESTURE_CONFIG, type GestureConfig } from "./config";
-import { palmCenter, pinchRatio, pinchRatio3 } from "./geometry";
+import { createDepthPushDetector } from "./depthPush";
+import { handSize, palmCenter, pinchRatio, pinchRatio3 } from "./geometry";
 import { createHandStateMachine } from "./stateMachine";
 import { createSwipeDetector } from "./swipe";
 import { createTwoHandTracker } from "./twoHand";
@@ -25,6 +26,7 @@ export type GestureEngineState = {
 
 export type GestureEngineOptions = {
   clutchEnabled?: boolean;
+  depthPushEnabled?: boolean;
   preferredHandedness?: PreferredHandedness;
   /** Optional getter for current scene transform (keeps engine free of store imports). */
   getTransform?: () => { scaleFactor: number; rotateRad: number };
@@ -36,6 +38,7 @@ export type GestureEngine = {
     emit: (event: InputEvent) => void,
   ) => GestureEngineState;
   setClutchEnabled: (enabled: boolean) => void;
+  setDepthPushEnabled: (enabled: boolean) => void;
   setPreferredHandedness: (preferred: PreferredHandedness) => void;
   forceDisengage: () => void;
   reset: () => void;
@@ -155,12 +158,14 @@ export function createGestureEngine(
   ];
   const slotHandIdx: [number, number] = [-1, -1];
   const swipe = createSwipeDetector(config);
+  const depthPush = createDepthPushDetector();
   const twoHand = createTwoHandTracker();
   const clutch = createClutch(config);
   const getTransform =
     options.getTransform ?? ((): { scaleFactor: number; rotateRad: number } => ({ scaleFactor: 1, rotateRad: 0 }));
 
   let clutchEnabled = options.clutchEnabled ?? false;
+  let depthPushEnabled = options.depthPushEnabled ?? false;
   let preferredHandedness: PreferredHandedness =
     options.preferredHandedness ?? "auto";
 
@@ -220,6 +225,7 @@ export function createGestureEngine(
     filterWristX.reset();
     filterWristY.reset();
     swipe.reset();
+    depthPush.reset();
     twoHand.update(false, 0, 0, 0, 0);
     lastWristX = null;
     lastWristY = null;
@@ -248,6 +254,11 @@ export function createGestureEngine(
     engineState.clutchProgress = clutchEnabled ? 0 : 1;
     engineState.cursorNdc[0] = 0;
     engineState.cursorNdc[1] = 0;
+  };
+
+  const setDepthPushEnabled = (enabled: boolean): void => {
+    depthPushEnabled = enabled;
+    depthPush.reset();
   };
 
   const setPreferredHandedness = (preferred: PreferredHandedness): void => {
@@ -574,15 +585,24 @@ export function createGestureEngine(
 
     resetDwell();
 
-    // Open palm -> swipe detection
+    // Open palm -> swipe detection & optional push-palm-forward depth-select
     if (gesture0 === "open") {
       palmCenter(hand0.landmarks, palmScratch);
       const dir = swipe.update(true, mirrorX(palmScratch[0]), frame.timestampMs);
       if (dir !== null) {
         emit({ type: "room-change", direction: dir });
       }
+      if (depthPushEnabled) {
+        const size = handSize(hand0.landmarks, aspect);
+        if (depthPush.update(true, size, frame.timestampMs)) {
+          emit({ type: "select", ndc: ndcScratch });
+        }
+      }
     } else {
       swipe.update(false, 0, frame.timestampMs);
+      if (depthPushEnabled) {
+        depthPush.update(false, 0, frame.timestampMs);
+      }
     }
 
     return engineState;
@@ -591,6 +611,7 @@ export function createGestureEngine(
   return {
     processFrame,
     setClutchEnabled,
+    setDepthPushEnabled,
     setPreferredHandedness,
     forceDisengage,
     reset,
