@@ -26,6 +26,80 @@ export type ClipRecorderHandle = {
   stop: () => void;
 };
 
+export type ClipLifecycle = {
+  start: (factory: (onComplete: (url: string) => void) => ClipRecorderHandle | null) => boolean;
+  stop: () => void;
+  clearUrl: () => void;
+  dispose: () => void;
+  getUrl: () => string | null;
+  isRecording: () => boolean;
+};
+
+/**
+ * Pure lifecycle controller for clip re-recording: revoking a previous clip URL
+ * never stops a newly started recorder, and disposing stops any active recorder
+ * and revokes the current URL once.
+ */
+export function createClipLifecycle(revokeUrl: (url: string) => void): ClipLifecycle {
+  let activeRecorder: ClipRecorderHandle | null = null;
+  let currentUrl: string | null = null;
+
+  const revokeCurrent = (): void => {
+    if (currentUrl !== null) {
+      const old = currentUrl;
+      currentUrl = null;
+      revokeUrl(old);
+    }
+  };
+
+  const start = (
+    factory: (onComplete: (url: string) => void) => ClipRecorderHandle | null,
+  ): boolean => {
+    // Stop any previous recorder first, then revoke the previous preview URL
+    // BEFORE assigning the new recorder so URL cleanup cannot stop the new one.
+    if (activeRecorder) {
+      const prev = activeRecorder;
+      activeRecorder = null;
+      prev.stop();
+    }
+    revokeCurrent();
+
+    const handle = factory((url) => {
+      activeRecorder = null;
+      revokeCurrent();
+      currentUrl = url;
+    });
+    activeRecorder = handle;
+    return handle !== null;
+  };
+
+  const stop = (): void => {
+    if (activeRecorder) {
+      const prev = activeRecorder;
+      activeRecorder = null;
+      prev.stop();
+    }
+  };
+
+  const clearUrl = (): void => {
+    revokeCurrent();
+  };
+
+  const dispose = (): void => {
+    stop();
+    revokeCurrent();
+  };
+
+  return {
+    start,
+    stop,
+    clearUrl,
+    dispose,
+    getUrl: () => currentUrl,
+    isRecording: () => activeRecorder !== null,
+  };
+}
+
 /**
  * Composites the WebGL canvas, optional webcam video inset, and gesture label
  * onto a 2D canvas at 30 fps and records up to 10 seconds via MediaRecorder.
