@@ -3,7 +3,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
 import { inputBus } from "../input/inputBus";
-import { evaluateQualityTier, getTierDpr } from "../lib/adaptiveQuality";
+import {
+  evaluateQualityTier,
+  getTierDpr,
+  shouldSampleQualityDelta,
+} from "../lib/adaptiveQuality";
 import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
 import { CameraRig, ROOM_SPACING } from "./CameraRig";
@@ -12,7 +16,11 @@ import { HandGhost } from "./HandGhost";
 import { DEFAULT_LIGHTING, LIGHTING_PRESETS } from "./presets";
 import { Rooms } from "./Rooms";
 
-function DemandInvalidator() {
+function DemandInvalidator({
+  activeRef,
+}: {
+  activeRef: React.RefObject<boolean>;
+}) {
   const { invalidate } = useThree();
   const activeUntilRef = useRef(0);
 
@@ -22,6 +30,7 @@ function DemandInvalidator() {
         activeUntilRef.current,
         performance.now() + durationMs,
       );
+      activeRef.current = true;
       invalidate();
     };
 
@@ -38,14 +47,15 @@ function DemandInvalidator() {
       unsubBus();
       unsubUi();
     };
-  }, [invalidate]);
+  }, [activeRef, invalidate]);
 
   useFrame(() => {
-    if (
+    const active =
       performance.now() < activeUntilRef.current ||
       handStore.isGrabbing ||
-      handStore.ghostActive
-    ) {
+      handStore.ghostActive;
+    activeRef.current = active;
+    if (active) {
       invalidate();
     }
   });
@@ -94,22 +104,30 @@ function DynamicLights() {
   );
 }
 
-function AdaptiveQualityMonitor() {
+function AdaptiveQualityMonitor({
+  activeRef,
+}: {
+  activeRef: React.RefObject<boolean>;
+}) {
   const accMsRef = useRef(0);
   const frameCountRef = useRef(0);
   const windowStartRef = useRef(0);
   const lastChangeRef = useRef(0);
 
   useFrame((_, delta) => {
+    const deltaMs = delta * 1000;
     const now = performance.now();
+    if (!shouldSampleQualityDelta(deltaMs, activeRef.current)) {
+      return;
+    }
     if (windowStartRef.current === 0) {
       windowStartRef.current = now;
       lastChangeRef.current = now;
     }
-    accMsRef.current += delta * 1000;
+    accMsRef.current += deltaMs;
     frameCountRef.current += 1;
 
-    if (now - windowStartRef.current >= 2000 && frameCountRef.current > 0) {
+    if (now - windowStartRef.current >= 2000 && frameCountRef.current >= 10) {
       const avgMs = accMsRef.current / frameCountRef.current;
       const current = useUiStore.getState().qualityTier;
       const decision = evaluateQualityTier(
@@ -138,6 +156,7 @@ function AdaptiveQualityMonitor() {
 export function Scene() {
   const qualityTier = useUiStore((state) => state.qualityTier);
   const envRes = qualityTier === "low" ? 64 : 128;
+  const demandActiveRef = useRef(true);
 
   return (
     <div
@@ -150,8 +169,8 @@ export function Scene() {
         camera={{ fov: 45, near: 0.1, far: 100, position: [0, 0.5, 5.2] }}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       >
-        <DemandInvalidator />
-        <AdaptiveQualityMonitor />
+        <DemandInvalidator activeRef={demandActiveRef} />
+        <AdaptiveQualityMonitor activeRef={demandActiveRef} />
         <DynamicLights />
         <Environment resolution={envRes}>
           <Lightformer

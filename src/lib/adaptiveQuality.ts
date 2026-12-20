@@ -39,6 +39,21 @@ export function evaluateQualityTier(
   return { tier: current, changed: false };
 }
 
+export const MAX_QUALITY_DELTA_MS = 100;
+
+/**
+ * Guards AdaptiveQualityMonitor against `frameloop="demand"` idle gaps:
+ * skips samples when rendering is idle or when delta exceeds 100 ms.
+ */
+export function shouldSampleQualityDelta(
+  deltaMs: number,
+  isActivelyDriven: boolean,
+): boolean {
+  if (!isActivelyDriven) return false;
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return false;
+  return deltaMs <= MAX_QUALITY_DELTA_MS;
+}
+
 export function getTierDpr(tier: QualityTier): [number, number] {
   switch (tier) {
     case "high":

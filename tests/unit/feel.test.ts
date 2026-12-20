@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createSfxRateLimiter } from "../../src/audio/sfx";
 import { applyAimAssist } from "../../src/input/aimAssist";
 import { computeLookahead } from "../../src/input/lookahead";
-import { evaluateQualityTier } from "../../src/lib/adaptiveQuality";
+import {
+  evaluateQualityTier,
+  MAX_QUALITY_DELTA_MS,
+  shouldSampleQualityDelta,
+} from "../../src/lib/adaptiveQuality";
 
 describe("Feel layer", () => {
   it("applies monotonic aim-assist pull and sticky exit hysteresis", () => {
@@ -57,5 +61,14 @@ describe("Feel layer", () => {
 
     const probe = evaluateQualityTier("low", 19.2, 21000, 5000);
     expect(probe).toEqual({ tier: "medium", changed: true });
+  });
+
+  it("ignores idle gaps > MAX_QUALITY_DELTA_MS so demand frameloop pauses never downgrade", () => {
+    expect(shouldSampleQualityDelta(16.67, true)).toBe(true);
+    expect(shouldSampleQualityDelta(MAX_QUALITY_DELTA_MS, true)).toBe(true);
+    expect(shouldSampleQualityDelta(MAX_QUALITY_DELTA_MS + 1, true)).toBe(false);
+    expect(shouldSampleQualityDelta(5000, true)).toBe(false);
+    expect(shouldSampleQualityDelta(16.67, false)).toBe(false);
+    expect(shouldSampleQualityDelta(0, true)).toBe(false);
   });
 });
