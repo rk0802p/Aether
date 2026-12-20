@@ -5,6 +5,19 @@ test.describe("Aether smoke test", () => {
     page,
   }) => {
     test.setTimeout(60_000);
+    const cspViolations: string[] = [];
+    const consoleErrors: string[] = [];
+    await page.addInitScript(() => {
+      (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+      document.addEventListener("securitypolicyviolation", (e) => {
+        (window as unknown as { __cspViolations: string[] }).__cspViolations.push(
+          `${e.violatedDirective}:${e.blockedURI}`,
+        );
+      });
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
     await page.goto("/");
 
     // Welcome card renders on first load; choose mouse/touch to enter showcase
@@ -42,6 +55,13 @@ test.describe("Aether smoke test", () => {
     await expect(
       page.getByRole("button", { name: "Enable camera hand tracking" }),
     ).toBeVisible();
+
+    const violations = await page.evaluate(
+      () => (window as unknown as { __cspViolations: string[] }).__cspViolations,
+    );
+    cspViolations.push(...violations);
+    expect(cspViolations).toEqual([]);
+    expect(consoleErrors).toEqual([]);
 
     // Debug panel toggles with D when ?debug is present
     await page.goto("/?debug");

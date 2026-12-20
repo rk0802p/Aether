@@ -23,6 +23,25 @@ function computeAssetVersion(): string {
 
 const ASSET_VERSION = computeAssetVersion();
 
+function loadGlobalSecurityHeaders(): Record<string, string> {
+  const vercelPath = path.resolve(process.cwd(), "vercel.json");
+  if (!fs.existsSync(vercelPath)) return {};
+  const parsed = JSON.parse(fs.readFileSync(vercelPath, "utf-8")) as {
+    headers?: Array<{
+      source: string;
+      headers: Array<{ key: string; value: string }>;
+    }>;
+  };
+  const globalEntry = parsed.headers?.find((h) => h.source === "/(.*)");
+  const out: Record<string, string> = {};
+  for (const h of globalEntry?.headers ?? []) {
+    out[h.key] = h.value;
+  }
+  return out;
+}
+
+const PREVIEW_HEADERS = loadGlobalSecurityHeaders();
+
 function swVersionPlugin(version: string): Plugin {
   return {
     name: "aether-sw-version",
@@ -43,6 +62,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), swVersionPlugin(ASSET_VERSION)],
   define: {
     __ASSET_VERSION__: JSON.stringify(ASSET_VERSION),
+  },
+  preview: {
+    headers: PREVIEW_HEADERS,
   },
   build: {
     rollupOptions: {
