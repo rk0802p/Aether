@@ -45,7 +45,7 @@ export function PresetBar() {
     <div
       role="group"
       aria-label={isMaterial ? "Material presets" : "Lighting presets"}
-      className={`fixed top-18 left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--color-hairline)] p-1 sm:top-22 ${blurClass}`}
+      className={`fixed top-18 left-1/2 z-20 flex max-w-[94vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[var(--radius-panel)] border border-[var(--color-hairline)] p-1 sm:top-22 sm:flex-nowrap ${blurClass}`}
     >
       {items.map((item, idx) => (
         <button

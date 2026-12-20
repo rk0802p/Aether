@@ -103,4 +103,28 @@ test.describe("Aether smoke test", () => {
     // Swipe right advances from Room 1 (Showroom) to Room 2 (Materials)
     await expect(page.getByText("select swatch")).toBeVisible({ timeout: 10_000 });
   });
+
+  test("keeps all material swatches inside a mobile portrait viewport", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#room=1");
+    await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+
+    const group = page.getByRole("group", { name: "Material presets" });
+    await expect(group).toBeVisible();
+    const buttons = group.getByRole("button");
+    const count = await buttons.count();
+    expect(count).toBeGreaterThanOrEqual(4);
+
+    for (let i = 0; i < count; i += 1) {
+      const box = await buttons.nth(i).boundingBox();
+      expect(box, `swatch button ${String(i)} should have a bounding box`).not.toBeNull();
+      if (!box) continue;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.y + box.height).toBeLessThanOrEqual(844);
+    }
+  });
 });

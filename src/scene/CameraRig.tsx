@@ -4,20 +4,25 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
+import {
+  computeResponsiveCameraZ,
+  DEFAULT_CAMERA_FOV_DEG,
+  DEFAULT_CAMERA_Z,
+} from "./cameraMath";
 
 export const ROOM_SPACING = 8;
-const CAMERA_Z = 5.2;
 const CAMERA_Y = 0.5;
 
-const targetPos = new THREE.Vector3(0, CAMERA_Y, CAMERA_Z);
+const targetPos = new THREE.Vector3(0, CAMERA_Y, DEFAULT_CAMERA_Z);
 const lookTarget = new THREE.Vector3(0, 0.1, 0);
 
 /**
- * Eased room-to-room camera dolly with subtle cursor parallax.
+ * Eased room-to-room camera dolly with subtle cursor parallax and responsive
+ * aspect-aware distance framing so products and swatches fit on portrait screens.
  * Respects `prefers-reduced-motion` by disabling parallax and shortening damping.
  */
 export function CameraRig() {
-  const { camera, invalidate } = useThree();
+  const { camera, invalidate, size } = useThree();
   const reducedMotionRef = useRef(false);
 
   useEffect(() => {
@@ -44,8 +49,14 @@ export function CameraRig() {
 
     const parallaxX = reduced ? 0 : handStore.cursorNdc[0] * 0.35;
     const parallaxY = reduced ? 0 : handStore.cursorNdc[1] * 0.2;
+    const aspect = size.width / Math.max(size.height, 1);
+    const fov =
+      camera instanceof THREE.PerspectiveCamera
+        ? camera.fov
+        : DEFAULT_CAMERA_FOV_DEG;
+    const cameraZ = computeResponsiveCameraZ(aspect, fov);
 
-    targetPos.set(roomX + parallaxX, CAMERA_Y + parallaxY, CAMERA_Z);
+    targetPos.set(roomX + parallaxX, CAMERA_Y + parallaxY, cameraZ);
     easing.damp3(camera.position, targetPos, reduced ? 0.04 : 0.26, delta);
     if (camera.position.distanceToSquared(targetPos) > 1e-6) {
       invalidate();
