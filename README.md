@@ -54,5 +54,7 @@ npm run build        # Production build
 ## Privacy & Licenses
 
 - **Privacy:** All camera frames, inference, and 10s clip recordings stay in your browser. Zero uploads, accounts, or telemetry.
+- **Code license:** MIT — see [LICENSE](./LICENSE).
+- **3D model credit:** Hero product (`MaterialsVariantsShoe`) by Shopify / KhronosGroup `glTF-Sample-Assets`, licensed under **CC-BY 4.0**.
 - **Third-party assets:** Documented with sources and licenses in [ASSETS.md](./ASSETS.md).
 - **Case study:** See [docs/CASE_STUDY.md](./docs/CASE_STUDY.md).
