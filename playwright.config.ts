@@ -8,6 +8,7 @@ const isCI = Boolean(
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
+  workers: 2,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: "list",

@@ -46,7 +46,8 @@ export function HintBar() {
 
   return (
     <div
-      className="fixed bottom-[76px] left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-1.5 overflow-x-auto px-2 py-1 sm:bottom-20"
+      role="region"
+      className="fixed bottom-[76px] left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2 py-1 sm:bottom-20 sm:flex-nowrap"
       aria-live="polite"
       aria-label="Room controls"
     >

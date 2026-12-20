@@ -161,6 +161,7 @@ export function Scene() {
 
   return (
     <div
+      role="region"
       className="fixed inset-0 z-0 h-full w-full"
       aria-label="Interactive 3D product showcase across Showroom, Materials, and Studio rooms"
     >

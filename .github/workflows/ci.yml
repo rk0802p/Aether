@@ -23,7 +23,7 @@ jobs:
       - run: node scripts/check-asset-version.mjs
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test
+      - run: npm run test:coverage
       - run: npm run build
       - run: node scripts/check-bundle-graph.mjs
       - run: node scripts/update-doc-metrics.mjs --check

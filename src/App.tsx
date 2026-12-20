@@ -102,7 +102,6 @@ export function App() {
     <div
       ref={stageRef}
       className="relative h-screen w-screen touch-none overflow-hidden text-[var(--color-paper)] select-none"
-      aria-label="Aether spatial showcase"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();

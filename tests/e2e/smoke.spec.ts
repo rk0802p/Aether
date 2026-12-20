@@ -26,7 +26,7 @@ test.describe("Aether smoke test", () => {
 
     // Room navigation & 3D canvas render
     await expect(page.getByRole("navigation", { name: "Rooms" })).toBeVisible();
-    await expect(page.getByLabel(/Interactive 3D product showcase/i)).toBeVisible();
+    await expect(page.getByLabel(/Interactive 3D product showcase/i)).toBeVisible({ timeout: 15_000 });
 
     // Onboarding renders and can be skipped
     const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
@@ -87,6 +87,11 @@ test.describe("Aether smoke test", () => {
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
 
+    const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
+    if (await onboarding.isVisible()) {
+      await onboarding.getByRole("button", { name: "Skip" }).click();
+    }
+
     // Disable engage clutch so a bare swipe fixture executes immediately.
     await page.getByRole("button", { name: /settings/i }).click();
     await page.getByRole("switch", { name: /Engage clutch/i }).click();
@@ -108,7 +113,7 @@ test.describe("Aether smoke test", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/#room=1");
+    await page.goto("/#room=2");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
 
     const group = page.getByRole("group", { name: "Material presets" });

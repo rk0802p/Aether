@@ -135,5 +135,27 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/unit/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      include: [
+        "src/gestures/**/*.ts",
+        "src/filters/**/*.ts",
+        "src/input/**/*.ts",
+        "src/lib/**/*.ts",
+        "src/config/**/*.ts",
+        "src/scene/cameraMath.ts",
+        "src/scene/variants.ts",
+        "src/scene/webgl.ts",
+        "src/scene/interactableCore.ts",
+        "src/scene/productDisposal.ts",
+      ],
+      thresholds: {
+        lines: 75,
+        functions: 75,
+        branches: 70,
+        statements: 75,
+      },
+    },
   },
 });

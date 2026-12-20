@@ -18,6 +18,7 @@ export function ProductHotspots({ visible }: { visible: boolean }) {
 
   return (
     <div
+      role="region"
       className="pointer-events-none fixed inset-0 z-10"
       aria-label="Product annotations"
     >
