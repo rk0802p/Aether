@@ -14,8 +14,9 @@ function computeAssetVersion(): string {
   for (const rel of candidates) {
     const full = path.resolve(process.cwd(), rel);
     if (fs.existsSync(full)) {
-      const stat = fs.statSync(full);
-      hash.update(`${rel}:${String(stat.size)}:${String(stat.mtimeMs)}`);
+      hash.update(`${rel}:`);
+      hash.update(fs.readFileSync(full));
+      hash.update("\0");
     }
   }
   return hash.digest("hex").slice(0, 8);
@@ -46,12 +47,41 @@ function swVersionPlugin(version: string): Plugin {
   return {
     name: "aether-sw-version",
     closeBundle() {
-      const swPath = path.resolve(process.cwd(), "dist/sw.js");
+      const distDir = path.resolve(process.cwd(), "dist");
+      const swPath = path.join(distDir, "sw.js");
       if (!fs.existsSync(swPath)) return;
+
+      const precacheUrls = new Set<string>([
+        "/",
+        "/index.html",
+        "/favicon.svg",
+        "/manifest.webmanifest",
+      ]);
+      const indexHtmlPath = path.join(distDir, "index.html");
+      if (fs.existsSync(indexHtmlPath)) {
+        const html = fs.readFileSync(indexHtmlPath, "utf-8");
+        const attrRe = /(?:src|href)="(\/assets\/[^"]+)"/g;
+        let m: RegExpExecArray | null;
+        while ((m = attrRe.exec(html)) !== null) {
+          if (m[1]) precacheUrls.add(m[1]);
+        }
+      }
+
+      const precacheList = Array.from(precacheUrls).sort();
+      const shellHasher = crypto.createHash("sha256");
+      shellHasher.update(precacheList.join("\n"));
+      const shellHash = shellHasher.digest("hex").slice(0, 6);
+      const cacheVersion = `${version}-${shellHash}`;
+
       const content = fs.readFileSync(swPath, "utf-8");
       fs.writeFileSync(
         swPath,
-        content.replaceAll("__AETHER_CACHE_VERSION__", version),
+        content
+          .replaceAll("__AETHER_CACHE_VERSION__", cacheVersion)
+          .replaceAll(
+            "__AETHER_PRECACHE_URLS__",
+            JSON.stringify(precacheList),
+          ),
         "utf-8",
       );
     },

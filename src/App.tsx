@@ -45,6 +45,7 @@ import { HandOverlay } from "./ui/HandOverlay";
 import { HintBar } from "./ui/HintBar";
 import { LightReadout } from "./ui/LightReadout";
 import { MaterialReadout } from "./ui/MaterialReadout";
+import { OfflineNotice } from "./ui/OfflineNotice";
 import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
 import { PresetBar } from "./ui/PresetBar";
@@ -994,6 +995,8 @@ export function App() {
           {toastMessage}
         </div>
       )}
+
+      <OfflineNotice />
 
       <DebugPanel
         config={gestureConfigRef.current}
