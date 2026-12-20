@@ -4,6 +4,7 @@ import { useCustomModel } from "./hooks/useCustomModel";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useLookHash } from "./hooks/useLookHash";
 import { useTrackingSession } from "./hooks/useTrackingSession";
+import { isWebGLAvailable } from "./scene/webgl";
 import { useUiStore } from "./store/uiStore";
 import { Backdrop } from "./ui/Backdrop";
 import { CalibrationModal } from "./ui/CalibrationModal";
@@ -15,6 +16,7 @@ import { GestureHud } from "./ui/GestureHud";
 import { HandOverlay } from "./ui/HandOverlay";
 import { HintBar } from "./ui/HintBar";
 import { LightReadout } from "./ui/LightReadout";
+import { MaterialPreview2D } from "./ui/MaterialPreview2D";
 import { MaterialReadout } from "./ui/MaterialReadout";
 import { OfflineNotice } from "./ui/OfflineNotice";
 import { Onboarding } from "./ui/Onboarding";
@@ -22,6 +24,7 @@ import { PermissionGate } from "./ui/PermissionGate";
 import { PresetBar } from "./ui/PresetBar";
 import { RoomIndicator } from "./ui/RoomIndicator";
 import { RoomTabs } from "./ui/RoomTabs";
+import { SceneErrorBoundary } from "./ui/SceneErrorBoundary";
 import { SettingsDrawer } from "./ui/SettingsDrawer";
 import {
   CustomModelBadge,
@@ -44,6 +47,7 @@ export function App() {
   const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [webglAvailable] = useState(() => isWebGLAvailable());
 
   const { isBenchRoute } = useLookHash();
   const customModel = useCustomModel();
@@ -130,17 +134,25 @@ export function App() {
       />
       <Backdrop />
 
-      {!welcomeOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-0 flex items-center justify-center text-xs tracking-wider text-[var(--color-paper-dim)] uppercase">
-              Loading 3D Showcase...
-            </div>
-          }
-        >
-          <Scene />
-        </Suspense>
-      )}
+      {!welcomeOpen &&
+        (webglAvailable ? (
+          <SceneErrorBoundary>
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-0 flex items-center justify-center text-xs tracking-wider text-[var(--color-paper-dim)] uppercase">
+                  Loading 3D Showcase...
+                </div>
+              }
+            >
+              <Scene />
+            </Suspense>
+          </SceneErrorBoundary>
+        ) : (
+          <MaterialPreview2D
+            title="WebGL Not Available"
+            message="Your browser or device does not support WebGL rendering. You can still preview all material finishes in 2D below."
+          />
+        ))}
 
       <Frame />
 
