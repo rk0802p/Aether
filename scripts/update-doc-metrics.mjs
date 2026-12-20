@@ -4,6 +4,7 @@ import zlib from "node:zlib";
 
 const root = process.cwd();
 const checkOnly = process.argv.includes("--check");
+const SIZE_TOLERANCE_PCT = 0.03;
 
 function getGzipSizeKb(filePath) {
   if (!fs.existsSync(filePath)) return null;
@@ -32,25 +33,34 @@ function countUnitTests(dirPath) {
   return total;
 }
 
+function extractNumber(text, regex) {
+  const m = text.match(regex);
+  return m ? Number(m[1]) : null;
+}
+
+function withinTolerance(actual, documented, tol = SIZE_TOLERANCE_PCT) {
+  if (documented === null || !Number.isFinite(documented) || documented === 0) return false;
+  return Math.abs(actual - documented) / documented <= tol;
+}
+
 const distAssetsDir = path.join(root, "dist/assets");
 const assetFiles = fs.existsSync(distAssetsDir) ? fs.readdirSync(distAssetsDir) : [];
 const jsFiles = assetFiles.filter((f) => f.endsWith(".js"));
 const indexJs = jsFiles.find((f) => f.startsWith("index-"));
-const entryChunkGzipKb = indexJs ? (getGzipSizeKb(path.join(distAssetsDir, indexJs)) ?? 0).toFixed(2) : "n/a";
-const totalJsGzipKb = jsFiles.length > 0
-  ? jsFiles
-      .reduce((sum, f) => sum + (getGzipSizeKb(path.join(distAssetsDir, f)) ?? 0), 0)
-      .toFixed(2)
-  : "n/a";
-const productGlbKb = (getFileSizeKb(path.join(root, "public/assets/product.glb")) ?? 0).toFixed(1);
-const modelTaskKb = (getFileSizeKb(path.join(root, "public/models/hand_landmarker.task")) ?? 0).toFixed(1);
+const entryChunkGzipNum = indexJs ? (getGzipSizeKb(path.join(distAssetsDir, indexJs)) ?? 0) : 0;
+const totalJsGzipNum = jsFiles.reduce(
+  (sum, f) => sum + (getGzipSizeKb(path.join(distAssetsDir, f)) ?? 0),
+  0,
+);
+const productGlbNum = getFileSizeKb(path.join(root, "public/assets/product.glb")) ?? 0;
+const modelTaskNum = getFileSizeKb(path.join(root, "public/models/hand_landmarker.task")) ?? 0;
 const unitTestCount = countUnitTests(path.join(root, "tests/unit"));
 
 const metrics = {
-  entryChunkGzipKb,
-  totalJsGzipKb,
-  productGlbKb,
-  modelTaskKb,
+  entryChunkGzipKb: entryChunkGzipNum.toFixed(2),
+  totalJsGzipKb: totalJsGzipNum.toFixed(2),
+  productGlbKb: productGlbNum.toFixed(1),
+  modelTaskKb: modelTaskNum.toFixed(1),
   unitTestCount,
 };
 
@@ -60,10 +70,10 @@ const startMarker = "<!-- METRICS:START -->";
 const endMarker = "<!-- METRICS:END -->";
 const block = [
   startMarker,
-  `- **Entry chunk (gzip):** \`${entryChunkGzipKb} kB\` (lazy \`Scene\`, \`three\`, \`r3f\`, \`drei\`, \`#bench\`, and \`@mediapipe/tasks-vision\` excluded from first-paint \`modulepreload\`)`,
-  `- **Total JS (all chunks, gzip):** \`${totalJsGzipKb} kB\``,
-  `- **Hero 3D asset (\`public/assets/product.glb\`):** \`${productGlbKb} kB\` (Draco + WebP compressed GLB)`,
-  `- **HandLandmarker model (\`public/models/hand_landmarker.task\`):** \`${modelTaskKb} kB\``,
+  `- **Entry chunk (gzip):** \`${metrics.entryChunkGzipKb} kB\` (lazy \`Scene\`, \`three\`, \`r3f\`, \`drei\`, \`#bench\`, and \`@mediapipe/tasks-vision\` excluded from first-paint \`modulepreload\`)`,
+  `- **Total JS (all chunks, gzip):** \`${metrics.totalJsGzipKb} kB\``,
+  `- **Hero 3D asset (\`public/assets/product.glb\`):** \`${metrics.productGlbKb} kB\` (Draco + WebP compressed GLB)`,
+  `- **HandLandmarker model (\`public/models/hand_landmarker.task\`):** \`${metrics.modelTaskKb} kB\``,
   `- **Automated tests:** **${unitTestCount}** Vitest unit/fixture tests + Playwright E2E smoke test`,
   endMarker,
 ].join("\n");
@@ -78,15 +88,33 @@ for (const rel of ["README.md", "docs/CASE_STUDY.md"]) {
     staleCount += 1;
     continue;
   }
-  const updated = original.replace(
-    new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
-    block,
-  );
-  if (updated !== original) {
-    if (checkOnly) {
-      console.error(`[doc-metrics] Out-of-date metrics in ${rel}. Run: npm run docs:metrics`);
+
+  if (checkOnly) {
+    const sectionMatch = original.match(new RegExp(`${startMarker}([\\s\\S]*?)${endMarker}`));
+    const section = sectionMatch ? sectionMatch[1] : "";
+    const docTests = extractNumber(section, /\*\*(\d+)\*\*\s+Vitest/);
+    if (docTests !== unitTestCount) {
+      console.error(`[doc-metrics] ${rel}: test count mismatch (doc=${String(docTests)} actual=${String(unitTestCount)})`);
       staleCount += 1;
-    } else {
+    }
+    const sizeChecks = [
+      ["entry chunk gzip", entryChunkGzipNum, extractNumber(section, /Entry chunk \(gzip\):\*\*\s*`([\d.]+)\s*kB`/)],
+      ["total JS gzip", totalJsGzipNum, extractNumber(section, /Total JS \(all chunks, gzip\):\*\*\s*`([\d.]+)\s*kB`/)],
+      ["product.glb", productGlbNum, extractNumber(section, /product\.glb`?\):\*\*\s*`([\d.]+)\s*kB`/)],
+      ["hand_landmarker.task", modelTaskNum, extractNumber(section, /hand_landmarker\.task`?\):\*\*\s*`([\d.]+)\s*kB`/)],
+    ];
+    for (const [label, actual, docVal] of sizeChecks) {
+      if (!withinTolerance(actual, docVal)) {
+        console.error(`[doc-metrics] ${rel}: ${label} outside +/-3% tolerance (doc=${String(docVal)} actual=${actual.toFixed(2)})`);
+        staleCount += 1;
+      }
+    }
+  } else {
+    const updated = original.replace(
+      new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
+      block,
+    );
+    if (updated !== original) {
       fs.writeFileSync(docPath, updated, "utf-8");
       console.log(`[doc-metrics] Updated ${rel}`);
     }
