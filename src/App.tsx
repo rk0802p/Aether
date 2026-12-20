@@ -10,10 +10,10 @@ import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
 import { formatLookHash, parseLookHash } from "./lib/shareLook";
 import {
+  createClipLifecycle,
   downloadCanvasScreenshot,
   pickSupportedMimeType,
   startClipRecording,
-  type ClipRecorderHandle,
 } from "./recorder/clipRecorder";
 import { LIGHTING_PRESETS, MATERIAL_PRESETS } from "./scene/presets";
 import { handStore, type GestureLabel } from "./store/handStore";
@@ -127,7 +127,12 @@ export function App() {
   const [clipUrl, setClipUrl] = useState<string | null>(null);
   const [isDraggingGlb, setIsDraggingGlb] = useState(false);
   const [cameraDevices, setCameraDevices] = useState<CameraDevice[]>([]);
-  const clipRecorderRef = useRef<ClipRecorderHandle | null>(null);
+  const [clipLifecycle] = useState(() =>
+    createClipLifecycle((url) => {
+      URL.revokeObjectURL(url);
+    }),
+  );
+  const clipLifecycleRef = useRef(clipLifecycle);
   const modelInputRef = useRef<HTMLInputElement | null>(null);
   const clipSupported = pickSupportedMimeType() !== null;
 
@@ -617,16 +622,11 @@ export function App() {
   }, [isBenchRoute, roomIndex, materialIndex, lightingIndex]);
 
   useEffect(() => {
+    const lifecycle = clipLifecycleRef.current;
     return () => {
-      clipRecorderRef.current?.stop();
+      lifecycle.dispose();
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (clipUrl) URL.revokeObjectURL(clipUrl);
-    };
-  }, [clipUrl]);
 
   useEffect(() => {
     return () => {
@@ -708,34 +708,33 @@ export function App() {
   }, []);
 
   const handleToggleClip = useCallback(() => {
-    if (clipRecording) {
-      clipRecorderRef.current?.stop();
-      clipRecorderRef.current = null;
+    const lifecycle = clipLifecycleRef.current;
+    if (lifecycle.isRecording()) {
+      lifecycle.stop();
       setClipRecording(false);
       return;
     }
     const canvas = stageRef.current?.querySelector("canvas");
     if (!canvas) return;
-    if (clipUrl) {
-      URL.revokeObjectURL(clipUrl);
-      setClipUrl(null);
-    }
-    setClipRecording(true);
-    clipRecorderRef.current = startClipRecording(
-      canvas,
-      videoRef.current,
-      () => useUiStore.getState().currentGesture.toUpperCase(),
-      (url) => {
-        clipRecorderRef.current = null;
-        setClipRecording(false);
-        setClipUrl(url);
-      },
-      () => {
-        clipRecorderRef.current = null;
-        setClipRecording(false);
-      },
+    setClipUrl(null);
+    const started = lifecycle.start((onComplete) =>
+      startClipRecording(
+        canvas,
+        videoRef.current,
+        () => useUiStore.getState().currentGesture.toUpperCase(),
+        (url) => {
+          onComplete(url);
+          setClipRecording(false);
+          setClipUrl(lifecycle.getUrl());
+        },
+        () => {
+          lifecycle.stop();
+          setClipRecording(false);
+        },
+      ),
     );
-  }, [clipRecording, clipUrl]);
+    setClipRecording(started);
+  }, []);
 
   if (isBenchRoute) {
     return (
@@ -952,7 +951,7 @@ export function App() {
         <ClipPreviewDialog
           clipUrl={clipUrl}
           onClose={() => {
-            URL.revokeObjectURL(clipUrl);
+            clipLifecycleRef.current.clearUrl();
             setClipUrl(null);
           }}
         />
