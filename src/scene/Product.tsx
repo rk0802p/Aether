@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { inputBus } from "../input/inputBus";
 import { useUiStore } from "../store/uiStore";
 import { Interactable } from "./Interactable";
+import { ownsModelResources } from "./productDisposal";
 import {
   DEFAULT_MATERIAL,
   MATERIAL_PRESETS,
@@ -102,7 +103,9 @@ function SneakerModel({
 
   useEffect(() => {
     return () => {
-      // Dispose cloned materials/textures/geometries when swapping or unmounting.
+      // Only dispose textures/geometries for ephemeral custom blob models;
+      // cloned materials share texture references with the cached default GLTF.
+      const disposeShared = ownsModelResources(modelUrl);
       normalized.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
         const mats = Array.isArray(child.material)
@@ -110,7 +113,7 @@ function SneakerModel({
           : [child.material];
         for (const m of mats) {
           if (m instanceof THREE.Material) {
-            if (m instanceof THREE.MeshStandardMaterial) {
+            if (disposeShared && m instanceof THREE.MeshStandardMaterial) {
               m.map?.dispose();
               m.normalMap?.dispose();
               m.roughnessMap?.dispose();
@@ -120,11 +123,11 @@ function SneakerModel({
             m.dispose();
           }
         }
-        if (child.geometry instanceof THREE.BufferGeometry && modelUrl.startsWith("blob:")) {
+        if (disposeShared && child.geometry instanceof THREE.BufferGeometry) {
           child.geometry.dispose();
         }
       });
-      if (modelUrl.startsWith("blob:")) {
+      if (disposeShared) {
         useGLTF.clear(modelUrl);
       }
     };
