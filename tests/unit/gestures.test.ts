@@ -375,4 +375,71 @@ describe("hysteresis, state machine, swipe, and two-hand math", () => {
       expect(final3d).toBe(expected);
     }
   });
+
+  it("pinch-tap fires exactly one select on swatch and suppresses select on dragged pinch/product", () => {
+    const firstPinch = (pinchNormalFixture as FixtureFrame[])[0];
+    if (!firstPinch) throw new Error("Missing pinch fixture");
+    const baseLm = (firstPinch.hands[0]?.landmarks ?? []).map(([x = 0, y = 0, z = 0]) => ({
+      x,
+      y,
+      z,
+    }));
+    const openLm = baseLm.map((l, idx) => {
+      if (idx === 4) return { x: l.x + 0.15, y: l.y + 0.08, z: l.z };
+      if (idx === 12 || idx === 16 || idx === 20) {
+        return { x: l.x, y: l.y - 0.15, z: l.z };
+      }
+      return { ...l };
+    });
+
+    const engine = createGestureEngine();
+    const events: InputEvent[] = [];
+    const emit = (e: InputEvent) => {
+      events.push(e);
+    };
+
+    // Quick stationary pinch-tap -> exactly one select (swatch target receives 1 select)
+    for (const t of [0, 33, 66]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: baseLm }] },
+        emit,
+      );
+    }
+    for (const t of [100, 133, 166]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: openLm }] },
+        emit,
+      );
+    }
+    expect(events.filter((e) => e.type === "select")).toHaveLength(1);
+
+    // Quick dragged pinch (moves > 0.03 NDC while grabbing product) -> zero select events
+    events.length = 0;
+    engine.reset();
+    const shiftedLm = baseLm.map((l) => ({ x: l.x + 0.08, y: l.y, z: l.z }));
+    engine.processFrame(
+      { timestampMs: 0, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: baseLm }] },
+      emit,
+    );
+    engine.processFrame(
+      { timestampMs: 33, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: baseLm }] },
+      emit,
+    );
+    engine.processFrame(
+      { timestampMs: 66, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: baseLm }] },
+      emit,
+    );
+    engine.processFrame(
+      { timestampMs: 99, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: shiftedLm }] },
+      emit,
+    );
+    const shiftedOpenLm = openLm.map((l) => ({ x: l.x + 0.08, y: l.y, z: l.z }));
+    for (const t of [132, 165]) {
+      engine.processFrame(
+        { timestampMs: t, inferenceMs: 4, videoWidth: 640, videoHeight: 480, hands: [{ handedness: "Right", landmarks: shiftedOpenLm }] },
+        emit,
+      );
+    }
+    expect(events.filter((e) => e.type === "select")).toHaveLength(0);
+  });
 });
