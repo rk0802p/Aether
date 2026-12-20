@@ -71,4 +71,23 @@ test.describe("Aether smoke test", () => {
     await page.keyboard.press("d");
     await expect(page.getByRole("complementary", { name: "Debug panel" })).toBeHidden();
   });
+
+  test("replays swipe_fast.json fixture through Debug HUD and changes room", async ({
+    page,
+  }) => {
+    test.setTimeout(30_000);
+    await page.goto("/?debug");
+    await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+
+    await expect(page.getByText("Press D for Debug")).toBeVisible();
+    await page.keyboard.press("d");
+    const debugPanel = page.getByRole("complementary", { name: "Debug panel" });
+    await expect(debugPanel).toBeVisible();
+
+    const fileInput = debugPanel.locator('input[type="file"][accept=".json"]');
+    await fileInput.setInputFiles("tests/fixtures/swipe_fast.json");
+
+    // Swipe right advances from Room 1 (Showroom) to Room 2 (Materials)
+    await expect(page.getByText("select swatch")).toBeVisible({ timeout: 10_000 });
+  });
 });

@@ -25,7 +25,7 @@ Aether splits per-frame work from React UI state:
 - **Total JS (all chunks, gzip):** `437.68 kB`
 - **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
-- **Automated tests:** **76** Vitest unit/fixture tests + Playwright E2E smoke test
+- **Automated tests:** **77** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
 - **Lighthouse (mobile throttled landing):** Accessibility **100**, Best Practices **96**
 - **Fixture benchmark:** View live confusion matrix and engine ms/frame at `#bench`
