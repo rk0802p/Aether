@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import type { GestureConfig } from "../gestures/config";
-import { handStore } from "../store/handStore";
+import { handStore, type GestureLabel } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
 
 export type RecordedHand = {
   handedness: "Left" | "Right";
   landmarks: [number, number, number][];
+  worldLandmarks?: [number, number, number][];
 };
 
 export type RecordedFrame = {
   t: number;
   videoWidth: number;
   videoHeight: number;
+  label?: GestureLabel;
   hands: RecordedHand[];
+};
+
+export type RecordingMetadata = {
+  recordedAt: string;
+  camera: string;
+  lighting: "low" | "normal" | "bright";
+  handedness: "auto" | "Left" | "Right";
+};
+
+export type RecordedEnvelopeV2 = {
+  version: 2;
+  metadata: RecordingMetadata;
+  frames: RecordedFrame[];
 };
 
 export type DebugPanelProps = {
@@ -21,6 +36,10 @@ export type DebugPanelProps = {
   isReplaying: boolean;
   recordedCount: number;
   recordCapReached?: boolean;
+  recordLabel?: GestureLabel;
+  recordLighting?: "low" | "normal" | "bright";
+  onRecordLabelChange?: (label: GestureLabel) => void;
+  onRecordLightingChange?: (lighting: "low" | "normal" | "bright") => void;
   onToggleRecord: () => void;
   onExportRecording: () => void;
   onReplayFile: (frames: RecordedFrame[]) => void;
@@ -58,6 +77,10 @@ export function DebugPanel({
   isReplaying,
   recordedCount,
   recordCapReached = false,
+  recordLabel = "none",
+  recordLighting = "normal",
+  onRecordLabelChange,
+  onRecordLightingChange,
   onToggleRecord,
   onExportRecording,
   onReplayFile,
@@ -142,6 +165,13 @@ export function DebugPanel({
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         onReplayFile(parsed as RecordedFrame[]);
+      } else if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "frames" in parsed &&
+        Array.isArray(parsed.frames)
+      ) {
+        onReplayFile(parsed.frames as RecordedFrame[]);
       }
     });
     e.target.value = "";
@@ -239,6 +269,39 @@ export function DebugPanel({
           Recording cap reached (3600 frames). Save or start a new recording.
         </p>
       )}
+
+      <div className="grid grid-cols-2 gap-2 border-t border-[var(--color-hairline)] pt-2 font-mono text-[10px] text-[var(--color-paper-dim)]">
+        <label className="space-y-0.5">
+          <span>Segment label</span>
+          <select
+            value={recordLabel}
+            onChange={(e) => {
+              onRecordLabelChange?.(e.target.value as GestureLabel);
+            }}
+            className="w-full rounded border border-[var(--color-hairline)] bg-[var(--color-ink)] px-1.5 py-1 text-[11px] text-[var(--color-paper)]"
+          >
+            <option value="none">none</option>
+            <option value="point">point</option>
+            <option value="pinch">pinch</option>
+            <option value="fist">fist</option>
+            <option value="open">open</option>
+          </select>
+        </label>
+        <label className="space-y-0.5">
+          <span>Lighting</span>
+          <select
+            value={recordLighting}
+            onChange={(e) => {
+              onRecordLightingChange?.(e.target.value as "low" | "normal" | "bright");
+            }}
+            className="w-full rounded border border-[var(--color-hairline)] bg-[var(--color-ink)] px-1.5 py-1 text-[11px] text-[var(--color-paper)]"
+          >
+            <option value="normal">normal</option>
+            <option value="low">low</option>
+            <option value="bright">bright</option>
+          </select>
+        </label>
+      </div>
 
       <div className="flex flex-wrap gap-2 pt-1">
         <button

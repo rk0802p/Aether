@@ -294,6 +294,10 @@ export function App() {
         isReplaying={tracking.isReplaying}
         recordedCount={tracking.recordedCount}
         recordCapReached={tracking.recordCapReached}
+        recordLabel={tracking.recordLabel}
+        recordLighting={tracking.recordLighting}
+        onRecordLabelChange={tracking.handleRecordLabelChange}
+        onRecordLightingChange={tracking.setRecordLighting}
         onToggleRecord={tracking.handleToggleRecord}
         onExportRecording={tracking.handleExportRecording}
         onReplayFile={tracking.handleReplayFile}

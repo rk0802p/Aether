@@ -24,7 +24,7 @@ import {
 } from "../tracking/sessionController";
 import { startTrackingLoop } from "../tracking/trackingLoop";
 import type { HandFrame, TrackedHand } from "../tracking/types";
-import type { RecordedFrame } from "../ui/DebugPanel";
+import type { RecordedEnvelopeV2, RecordedFrame } from "../ui/DebugPanel";
 
 const MAX_RECORDED_FRAMES = 3600;
 
@@ -73,6 +73,7 @@ export function useTrackingSession(
   const poorSinceMsRef = useRef<number | null>(null);
 
   const isRecordingRef = useRef(false);
+  const recordLabelRef = useRef<GestureLabel>("none");
   const recordedFramesRef = useRef<RecordedFrame[]>([]);
   const replayTimerRef = useRef<number | null>(null);
 
@@ -83,6 +84,8 @@ export function useTrackingSession(
   const [handDetected, setHandDetected] = useState(false);
   const [showLostHint, setShowLostHint] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [recordLabel, setRecordLabel] = useState<GestureLabel>("none");
+  const [recordLighting, setRecordLighting] = useState<"low" | "normal" | "bright">("normal");
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
   const [recordCapReached, setRecordCapReached] = useState(false);
@@ -237,9 +240,13 @@ export function useTrackingSession(
         t: Math.round(frame.timestampMs),
         videoWidth: frame.videoWidth,
         videoHeight: frame.videoHeight,
+        label: recordLabelRef.current,
         hands: frame.hands.map((h) => ({
           handedness: h.handedness,
           landmarks: h.landmarks.map((l) => [l.x, l.y, l.z]),
+          ...(h.worldLandmarks && h.worldLandmarks.length >= 21
+            ? { worldLandmarks: h.worldLandmarks.map((l) => [l.x, l.y, l.z]) }
+            : {}),
         })),
       });
     }
@@ -373,8 +380,25 @@ export function useTrackingSession(
     }
   }, []);
 
+  const handleRecordLabelChange = useCallback((label: GestureLabel) => {
+    recordLabelRef.current = label;
+    setRecordLabel(label);
+  }, []);
+
   const handleExportRecording = useCallback(() => {
-    const data = JSON.stringify(recordedFramesRef.current, null, 2);
+    const ui = useUiStore.getState();
+    const activeCam = cameraDevices.find((d) => d.deviceId === ui.selectedCameraId);
+    const envelope: RecordedEnvelopeV2 = {
+      version: 2,
+      metadata: {
+        recordedAt: new Date().toISOString(),
+        camera: activeCam?.label || "default",
+        lighting: recordLighting,
+        handedness: ui.dominantHand,
+      },
+      frames: recordedFramesRef.current,
+    };
+    const data = JSON.stringify(envelope, null, 2);
     const blob = new Blob([data], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -384,7 +408,7 @@ export function useTrackingSession(
     window.setTimeout(() => {
       URL.revokeObjectURL(url);
     }, 0);
-  }, []);
+  }, [cameraDevices, recordLighting]);
 
   const handleReplayFile = useCallback(
     (frames: RecordedFrame[]) => {
@@ -457,6 +481,10 @@ export function useTrackingSession(
     isReplaying,
     recordedCount,
     recordCapReached,
+    recordLabel,
+    recordLighting,
+    handleRecordLabelChange,
+    setRecordLighting,
     cameraDevices,
     trackingStatus,
     handleStartCamera,

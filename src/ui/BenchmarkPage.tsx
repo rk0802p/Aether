@@ -1,116 +1,51 @@
 import { useMemo, useState } from "react";
-import { createGestureEngine } from "../gestures";
-import type { GestureLabel } from "../store/handStore";
-import type { HandFrame } from "../tracking/types";
+import {
+  EVAL_LABELS,
+  evaluateGestureSuites,
+  type EvalSuite,
+} from "../gestures/evaluate";
 import fistRotateFixture from "../../tests/fixtures/fist_rotate.json";
 import pinchNormalFixture from "../../tests/fixtures/pinch_normal.json";
 import pointNormalFixture from "../../tests/fixtures/point_normal.json";
 import swipeFastFixture from "../../tests/fixtures/swipe_fast.json";
 
-type RawFixtureFrame = {
-  t: number;
-  videoWidth: number;
-  videoHeight: number;
-  hands: Array<{ handedness: "Left" | "Right"; landmarks: number[][] }>;
-};
-
-type FixtureSuite = {
-  name: string;
-  expected: GestureLabel;
-  frames: RawFixtureFrame[];
-};
-
-const SUITES: readonly FixtureSuite[] = [
-  { name: "point_normal", expected: "point", frames: pointNormalFixture as RawFixtureFrame[] },
-  { name: "pinch_normal", expected: "pinch", frames: pinchNormalFixture as RawFixtureFrame[] },
-  { name: "fist_rotate", expected: "fist", frames: fistRotateFixture as RawFixtureFrame[] },
-  { name: "swipe_fast", expected: "open", frames: swipeFastFixture as RawFixtureFrame[] },
+const SUITES: readonly EvalSuite[] = [
+  { name: "point_normal", expected: "point", frames: pointNormalFixture as EvalSuite["frames"] },
+  { name: "pinch_normal", expected: "pinch", frames: pinchNormalFixture as EvalSuite["frames"] },
+  { name: "fist_rotate", expected: "fist", frames: fistRotateFixture as EvalSuite["frames"] },
+  { name: "swipe_fast", expected: "open", frames: swipeFastFixture as EvalSuite["frames"] },
 ];
-
-const LABELS: readonly GestureLabel[] = ["point", "pinch", "fist", "open", "none"];
-
-type BenchResult = {
-  matrix: Record<GestureLabel, Record<GestureLabel, number>>;
-  swipeFalsePositives: number;
-  avgMsPerFrame: number;
-  totalFrames: number;
-  accuracyPct: number;
-};
-
-function runBenchmark(): BenchResult {
-  const matrix = {} as Record<GestureLabel, Record<GestureLabel, number>>;
-  for (const exp of LABELS) {
-    matrix[exp] = { point: 0, pinch: 0, fist: 0, open: 0, none: 0 };
-  }
-
-  let totalFrames = 0;
-  let correctFrames = 0;
-  let swipeFalsePositives = 0;
-  let totalEngineMs = 0;
-
-  for (const suite of SUITES) {
-    const engine = createGestureEngine();
-    for (let i = 0; i < suite.frames.length; i++) {
-      const raw = suite.frames[i];
-      if (!raw) continue;
-      const frame: HandFrame = {
-        timestampMs: raw.t,
-        inferenceMs: 0,
-        videoWidth: raw.videoWidth,
-        videoHeight: raw.videoHeight,
-        hands: raw.hands.map((h) => ({
-          handedness: h.handedness,
-          landmarks: h.landmarks.map(([x = 0, y = 0, z = 0]) => ({ x, y, z })),
-        })),
-      };
-
-      const t0 = performance.now();
-      const state = engine.processFrame(frame, (e) => {
-        if (e.type === "room-change" && suite.expected !== "open") {
-          swipeFalsePositives += 1;
-        }
-      });
-      totalEngineMs += performance.now() - t0;
-
-      // Skip the initial MIN_FRAMES_ENTER warmup (first 2 frames)
-      if (i >= 2) {
-        totalFrames += 1;
-        matrix[suite.expected][state.primaryGesture] += 1;
-        if (state.primaryGesture === suite.expected) {
-          correctFrames += 1;
-        }
-      }
-    }
-  }
-
-  return {
-    matrix,
-    swipeFalsePositives,
-    avgMsPerFrame: totalFrames > 0 ? totalEngineMs / totalFrames : 0,
-    totalFrames,
-    accuracyPct: totalFrames > 0 ? (correctFrames / totalFrames) * 100 : 0,
-  };
-}
 
 /**
  * Headless gesture benchmark page rendered at `#bench`.
  */
 export function BenchmarkPage() {
   const [copied, setCopied] = useState(false);
-  const result = useMemo(() => runBenchmark(), []);
+  const result = useMemo(() => evaluateGestureSuites(SUITES, "2d"), []);
+  const result3d = useMemo(() => evaluateGestureSuites(SUITES, "3d"), []);
 
   const toMarkdown = (): string => {
-    const header = `| Expected \\ Pred | ${LABELS.join(" | ")} |\n|---|${LABELS.map(() => "---").join("|")}|`;
+    const header = `| Expected \\ Pred | ${EVAL_LABELS.join(" | ")} |\n|---|${EVAL_LABELS.map(() => "---").join("|")}|`;
     const rows = (["point", "pinch", "fist", "open"] as const).map(
-      (exp) => `| ${exp} | ${LABELS.map((p) => String(result.matrix[exp][p])).join(" | ")} |`,
+      (exp) => `| ${exp} | ${EVAL_LABELS.map((p) => String(result.matrix[exp][p])).join(" | ")} |`,
     );
+    const prHeader = `| Gesture | Precision | Recall | TP | FP | FN |\n|---|---|---|---|---|---|`;
+    const prRows = (["point", "pinch", "fist", "open"] as const).map((g) => {
+      const m = result.perGesture[g];
+      return `| ${g} | ${(m.precision * 100).toFixed(1)}% | ${(m.recall * 100).toFixed(1)}% | ${String(m.tp)} | ${String(m.fp)} | ${String(m.fn)} |`;
+    });
     return [
-      `Accuracy: ${result.accuracyPct.toFixed(1)}% (${String(result.totalFrames)} steady frames)`,
+      `Accuracy (2D): ${result.accuracyPct.toFixed(1)}% (${String(result.totalFrames)} steady frames)`,
       `Swipe false positives: ${String(result.swipeFalsePositives)}`,
+      `Accidental pinch false positives: ${String(result.pinchFalsePositives)}`,
+      `3D worldLandmarks available: ${result3d.has3dData ? `yes (${result3d.accuracyPct.toFixed(1)}%)` : "no (synthetic fixtures are 2D-only)"}`,
       `Avg engine time: ${result.avgMsPerFrame.toFixed(3)} ms/frame`,
       "",
       header,
       ...rows,
+      "",
+      prHeader,
+      ...prRows,
     ].join("\n");
   };
 
@@ -149,10 +84,10 @@ export function BenchmarkPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
           <div className="rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)] p-4">
             <div className="font-mono text-[10px] tracking-[0.1em] text-[var(--color-paper-dim)] uppercase">
-              Fixture Accuracy
+              Accuracy (2D)
             </div>
             <div className="mt-1 font-mono text-2xl text-[var(--color-quality-good)] tabular-nums">
               {result.accuracyPct.toFixed(1)}%
@@ -160,10 +95,18 @@ export function BenchmarkPage() {
           </div>
           <div className="rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)] p-4">
             <div className="font-mono text-[10px] tracking-[0.1em] text-[var(--color-paper-dim)] uppercase">
-              Swipe False Positives
+              Swipe False Triggers
             </div>
             <div className="mt-1 font-mono text-2xl text-[var(--color-sky)] tabular-nums">
               {result.swipeFalsePositives}
+            </div>
+          </div>
+          <div className="rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)] p-4">
+            <div className="font-mono text-[10px] tracking-[0.1em] text-[var(--color-paper-dim)] uppercase">
+              Pinch False Triggers
+            </div>
+            <div className="mt-1 font-mono text-2xl text-[var(--color-sky)] tabular-nums">
+              {result.pinchFalsePositives}
             </div>
           </div>
           <div className="rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)] p-4">
@@ -176,12 +119,55 @@ export function BenchmarkPage() {
           </div>
         </div>
 
+        <div className="rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)] p-3 font-mono text-[11px] text-[var(--color-paper-dim)]">
+          3D world-landmark path:{" "}
+          {result3d.has3dData
+            ? `${result3d.accuracyPct.toFixed(1)}% accuracy (swipe FP: ${String(result3d.swipeFalsePositives)}, pinch FP: ${String(result3d.pinchFalsePositives)})`
+            : "no worldLandmarks present in current fixtures — record real clips with ?debug → D to evaluate 3D accuracy."}
+        </div>
+
+        <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)]">
+          <table className="w-full text-left font-mono text-xs tabular-nums">
+            <thead className="border-b border-[var(--color-hairline)] bg-white/5 text-[var(--color-paper-dim)]">
+              <tr>
+                <th className="p-3">Gesture</th>
+                <th className="p-3">Precision</th>
+                <th className="p-3">Recall</th>
+                <th className="p-3">TP</th>
+                <th className="p-3">FP</th>
+                <th className="p-3">FN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(["point", "pinch", "fist", "open"] as const).map((g) => {
+                const m = result.perGesture[g];
+                return (
+                  <tr key={g} className="border-t border-[var(--color-hairline)]">
+                    <td className="p-3 font-semibold text-[var(--color-paper)] uppercase">
+                      {g}
+                    </td>
+                    <td className="p-3 text-[var(--color-quality-good)]">
+                      {(m.precision * 100).toFixed(1)}%
+                    </td>
+                    <td className="p-3 text-[var(--color-quality-good)]">
+                      {(m.recall * 100).toFixed(1)}%
+                    </td>
+                    <td className="p-3">{m.tp}</td>
+                    <td className="p-3">{m.fp}</td>
+                    <td className="p-3">{m.fn}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
         <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-glass)]">
           <table className="w-full text-left font-mono text-xs tabular-nums">
             <thead className="border-b border-[var(--color-hairline)] bg-white/5 text-[var(--color-paper-dim)]">
               <tr>
                 <th className="p-3">Expected \ Pred</th>
-                {LABELS.map((l) => (
+                {EVAL_LABELS.map((l) => (
                   <th key={l} className="p-3 uppercase">
                     {l}
                   </th>
@@ -194,7 +180,7 @@ export function BenchmarkPage() {
                   <td className="p-3 font-semibold text-[var(--color-paper)] uppercase">
                     {exp}
                   </td>
-                  {LABELS.map((pred) => {
+                  {EVAL_LABELS.map((pred) => {
                     const count = result.matrix[exp][pred];
                     const isDiag = exp === pred && count > 0;
                     return (
