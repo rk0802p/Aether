@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { inputBus } from "../input/inputBus";
 import { handStore } from "../store/handStore";
+import { subscribeInteractableEvents } from "./interactableCore";
 
 export type InteractableProps = {
   children: ReactNode;
@@ -21,13 +22,11 @@ const dragPlane = new THREE.Plane();
 const camDir = new THREE.Vector3();
 const hitPoint = new THREE.Vector3();
 const worldOrigin = new THREE.Vector3();
-const proxyBox = new THREE.Box3();
 
 /**
  * Wraps any 3D mesh group with InputBus-driven raycasting for hover, select, and
- * camera-facing plane grab interactions. Uses a bounding-box pre-test before
- * recursive mesh raycasts and keeps callbacks in refs so the bus subscription
- * is created once.
+ * camera-facing plane grab interactions. Uses explicit `event.ndc` (independent of
+ * subscriber order) and a cached bounding-box pre-test before recursive mesh raycasts.
  */
 export function Interactable({
   children,
@@ -59,16 +58,49 @@ export function Interactable({
     grabbed: false,
   });
 
+  const boundsCacheRef = useRef({
+    box: new THREE.Box3(),
+    matrix: new THREE.Matrix4(),
+    childMatrix: new THREE.Matrix4(),
+    childCount: -1,
+  });
+
   useEffect(() => {
     const state = stateRef.current;
+    const boundsCache = boundsCacheRef.current;
+
+    const getCachedBox = (group: THREE.Group): THREE.Box3 => {
+      group.updateWorldMatrix(true, false);
+      const firstChild = group.children[0];
+      const childCount = group.children.length;
+      const matrixChanged = !boundsCache.matrix.equals(group.matrixWorld);
+      const childMatrixChanged =
+        firstChild !== undefined &&
+        !boundsCache.childMatrix.equals(firstChild.matrixWorld);
+
+      if (
+        boundsCache.box.isEmpty() ||
+        boundsCache.childCount !== childCount ||
+        matrixChanged ||
+        childMatrixChanged
+      ) {
+        boundsCache.box.setFromObject(group);
+        boundsCache.matrix.copy(group.matrixWorld);
+        if (firstChild !== undefined) {
+          boundsCache.childMatrix.copy(firstChild.matrixWorld);
+        }
+        boundsCache.childCount = childCount;
+      }
+      return boundsCache.box;
+    };
+
     const testHit = (ndc: readonly [number, number]): THREE.Vector3 | null => {
       const group = groupRef.current;
       if (!group) return null;
-      // Hit-test the unified rendered cursor NDC point.
+      // Hit-test the explicit event NDC point (no subscriber-order dependency).
       ndcVec.set(ndc[0], ndc[1]);
       raycaster.setFromCamera(ndcVec, camera);
-      // Cheap bounding-box pre-test before recursive triangle raycast.
-      proxyBox.setFromObject(group);
+      const proxyBox = getCachedBox(group);
       if (proxyBox.isEmpty() || !raycaster.ray.intersectsBox(proxyBox)) {
         return null;
       }
@@ -77,57 +109,47 @@ export function Interactable({
       return first ? first.point : null;
     };
 
-    const unsubscribe = inputBus.subscribe((event) => {
-      const cbs = callbacksRef.current;
-
-      switch (event.type) {
-        case "hover": {
-          const hit = testHit(handStore.cursorNdc);
+    const unsubscribe = subscribeInteractableEvents(inputBus, {
+      onHitTest: (eventType, ndc) => {
+        const cbs = callbacksRef.current;
+        const hit = testHit(ndc);
+        if (eventType === "hover") {
           const nowHovered = hit !== null;
           if (nowHovered !== state.hovered) {
             state.hovered = nowHovered;
             handStore.isHovering = nowHovered;
             cbs.onHoverChange?.(nowHovered);
           }
-          break;
+          return;
         }
-        case "select": {
-          const hit = testHit(handStore.cursorNdc);
+        if (eventType === "select") {
           if (hit !== null) {
             cbs.onSelect?.();
           }
-          break;
+          return;
         }
-        case "grab-start": {
-          const hit = testHit(handStore.cursorNdc);
-          if (hit !== null) {
-            state.grabbed = true;
-            camera.getWorldDirection(camDir);
-            groupRef.current?.getWorldPosition(worldOrigin);
-            dragPlane.setFromNormalAndCoplanarPoint(camDir, hit);
-            cbs.onGrabStart?.(hit);
-          }
-          break;
+        if (hit !== null) {
+          state.grabbed = true;
+          camera.getWorldDirection(camDir);
+          groupRef.current?.getWorldPosition(worldOrigin);
+          dragPlane.setFromNormalAndCoplanarPoint(camDir, hit);
+          cbs.onGrabStart?.(hit);
         }
-        case "grab-move": {
-          if (!state.grabbed) break;
-          ndcVec.set(handStore.cursorNdc[0], handStore.cursorNdc[1]);
-          raycaster.setFromCamera(ndcVec, camera);
-          if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
-            cbs.onGrabMove?.(hitPoint);
-          }
-          break;
+      },
+      onGrabMove: (ndc) => {
+        if (!state.grabbed) return;
+        ndcVec.set(ndc[0], ndc[1]);
+        raycaster.setFromCamera(ndcVec, camera);
+        if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+          callbacksRef.current.onGrabMove?.(hitPoint);
         }
-        case "grab-end": {
-          if (state.grabbed) {
-            state.grabbed = false;
-            cbs.onGrabEnd?.();
-          }
-          break;
+      },
+      onGrabEnd: () => {
+        if (state.grabbed) {
+          state.grabbed = false;
+          callbacksRef.current.onGrabEnd?.();
         }
-        default:
-          break;
-      }
+      },
     });
 
     return () => {
