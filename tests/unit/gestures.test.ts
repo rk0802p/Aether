@@ -342,4 +342,37 @@ describe("hysteresis, state machine, swipe, and two-hand math", () => {
     expect(classifyHand(lm2d, "none", 4 / 3, GESTURE_CONFIG)).not.toBe("pinch");
     expect(classifyHand(lm2d, "none", 4 / 3, GESTURE_CONFIG, worldLm)).toBe("pinch");
   });
+
+  it("produces identical gesture classes when fixtures include 3D worldLandmarks", () => {
+    const cases: Array<[string, FixtureFrame[]]> = [
+      ["point", pointNormalFixture as FixtureFrame[]],
+      ["pinch", pinchNormalFixture as FixtureFrame[]],
+      ["fist", fistRotateFixture as FixtureFrame[]],
+      ["open", swipeFastFixture as FixtureFrame[]],
+    ];
+    for (const [expected, frames] of cases) {
+      const aspect = (frames[0]?.videoWidth ?? 640) / (frames[0]?.videoHeight ?? 480);
+      const engine3d = createGestureEngine();
+      let final3d = "none";
+      for (const raw of frames) {
+        const frame3d: HandFrame = {
+          timestampMs: raw.t,
+          inferenceMs: 5,
+          videoWidth: raw.videoWidth,
+          videoHeight: raw.videoHeight,
+          hands: raw.hands.map((h) => {
+            const landmarks = h.landmarks.map(([x = 0, y = 0, z = 0]) => ({ x, y, z }));
+            const worldLandmarks = landmarks.map((l) => ({
+              x: l.x * aspect,
+              y: l.y,
+              z: l.z,
+            }));
+            return { handedness: h.handedness, landmarks, worldLandmarks };
+          }),
+        };
+        final3d = engine3d.processFrame(frame3d, () => {}).primaryGesture;
+      }
+      expect(final3d).toBe(expected);
+    }
+  });
 });

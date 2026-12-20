@@ -1,11 +1,11 @@
-const STORAGE_KEY = "aether:calibration:v1";
+const STORAGE_KEY = "aether:calibration:v2";
 const MIN_SAMPLES = 5;
 const MIN_RANGE = 0.3;
 const MAX_MAD_OPEN = 0.25;
 const MAX_MAD_CLOSED = 0.2;
 
 export type StoredCalibration = {
-  version: 1;
+  version: 2;
   pinchEnter: number;
   pinchExit: number;
   extendedMargin?: number;
@@ -131,7 +131,7 @@ export function loadCalibration(): StoredCalibration | null {
       typeof parsed === "object" &&
       parsed !== null &&
       "version" in parsed &&
-      parsed.version === 1 &&
+      parsed.version === 2 &&
       "pinchEnter" in parsed &&
       "pinchExit" in parsed &&
       typeof parsed.pinchEnter === "number" &&
@@ -165,7 +165,7 @@ export function loadCalibration(): StoredCalibration | null {
           ? obj.swipeMinSpeed
           : undefined;
       return {
-        version: 1,
+        version: 2,
         pinchEnter,
         pinchExit,
         extendedMargin,
@@ -186,7 +186,7 @@ export function saveCalibration(
 ): void {
   try {
     const payload: StoredCalibration = {
-      version: 1,
+      version: 2,
       pinchEnter,
       pinchExit,
       ...(extendedMargin !== undefined ? { extendedMargin } : {}),

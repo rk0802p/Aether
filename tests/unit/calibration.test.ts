@@ -68,16 +68,16 @@ describe("loadCalibration range validation", () => {
     });
   }
 
-  it("returns valid stored calibration values within allowed ranges", () => {
+  it("returns valid stored v2 calibration values within allowed ranges", () => {
     stubStorage({
-      version: 1,
+      version: 2,
       pinchEnter: 0.22,
       pinchExit: 0.38,
       extendedMargin: 1.12,
       swipeMinSpeed: 1.6,
     });
     expect(loadCalibration()).toEqual({
-      version: 1,
+      version: 2,
       pinchEnter: 0.22,
       pinchExit: 0.38,
       extendedMargin: 1.12,
@@ -85,30 +85,39 @@ describe("loadCalibration range validation", () => {
     });
   });
 
+  it("ignores legacy v1 calibration entries", () => {
+    stubStorage({
+      version: 1,
+      pinchEnter: 0.22,
+      pinchExit: 0.38,
+    });
+    expect(loadCalibration()).toBeNull();
+  });
+
   it("rejects out-of-range pinchEnter or insufficient hysteresis gap", () => {
-    stubStorage({ version: 1, pinchEnter: 0.05, pinchExit: 0.3 });
+    stubStorage({ version: 2, pinchEnter: 0.05, pinchExit: 0.3 });
     expect(loadCalibration()).toBeNull();
 
-    stubStorage({ version: 1, pinchEnter: 0.5, pinchExit: 0.7 });
+    stubStorage({ version: 2, pinchEnter: 0.5, pinchExit: 0.7 });
     expect(loadCalibration()).toBeNull();
 
-    stubStorage({ version: 1, pinchEnter: 0.25, pinchExit: 0.28 });
+    stubStorage({ version: 2, pinchEnter: 0.25, pinchExit: 0.28 });
     expect(loadCalibration()).toBeNull();
 
-    stubStorage({ version: 1, pinchEnter: 0.25, pinchExit: 0.9 });
+    stubStorage({ version: 2, pinchEnter: 0.25, pinchExit: 0.9 });
     expect(loadCalibration()).toBeNull();
   });
 
   it("drops out-of-range optional extendedMargin and swipeMinSpeed fields", () => {
     stubStorage({
-      version: 1,
+      version: 2,
       pinchEnter: 0.2,
       pinchExit: 0.35,
       extendedMargin: 5.0,
       swipeMinSpeed: 0.1,
     });
     expect(loadCalibration()).toEqual({
-      version: 1,
+      version: 2,
       pinchEnter: 0.2,
       pinchExit: 0.35,
       extendedMargin: undefined,
