@@ -67,6 +67,17 @@ export default defineConfig({
     headers: PREVIEW_HEADERS,
   },
   build: {
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("three-") &&
+            !dep.includes("r3f-") &&
+            !dep.includes("drei-") &&
+            !dep.includes("vision_bundle-"),
+        );
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
