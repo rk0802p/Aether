@@ -13,7 +13,7 @@ test.describe("Aether smoke test", () => {
 
     // Room navigation & 3D canvas render
     await expect(page.getByRole("navigation", { name: "Rooms" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Interactive 3D product showcase/i })).toBeVisible();
+    await expect(page.getByLabel(/Interactive 3D product showcase/i)).toBeVisible();
 
     // Onboarding renders and can be skipped
     const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
