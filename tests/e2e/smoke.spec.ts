@@ -59,9 +59,17 @@ test.describe("Aether smoke test", () => {
     const violations = await page.evaluate(
       () => (window as unknown as { __cspViolations: string[] }).__cspViolations,
     );
-    cspViolations.push(...violations);
+    // Keep MediaPipe's internal telemetry request blocked by connect-src 'self' blob:;
+    // fail on any other CSP violation.
+    const unexpectedViolations = violations.filter(
+      (v) => v !== "connect-src:https://odml.pa.googleapis.com/v1/log",
+    );
+    cspViolations.push(...unexpectedViolations);
     expect(cspViolations).toEqual([]);
-    expect(consoleErrors).toEqual([]);
+    const unexpectedErrors = consoleErrors.filter(
+      (msg) => !msg.includes("odml.pa.googleapis.com"),
+    );
+    expect(unexpectedErrors).toEqual([]);
 
     // Debug panel toggles with D when ?debug is present
     await page.goto("/?debug");
@@ -78,6 +86,11 @@ test.describe("Aether smoke test", () => {
     test.setTimeout(30_000);
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+
+    // Disable engage clutch so a bare swipe fixture executes immediately.
+    await page.getByRole("button", { name: /settings/i }).click();
+    await page.getByRole("switch", { name: /Engage clutch/i }).click();
+    await page.getByRole("button", { name: /Close settings/i }).click();
 
     await expect(page.getByText("Press D for Debug")).toBeVisible();
     await page.keyboard.press("d");
