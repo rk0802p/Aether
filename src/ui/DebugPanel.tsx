@@ -20,6 +20,7 @@ export type DebugPanelProps = {
   isRecording: boolean;
   isReplaying: boolean;
   recordedCount: number;
+  recordCapReached?: boolean;
   onToggleRecord: () => void;
   onExportRecording: () => void;
   onReplayFile: (frames: RecordedFrame[]) => void;
@@ -56,6 +57,7 @@ export function DebugPanel({
   isRecording,
   isReplaying,
   recordedCount,
+  recordCapReached = false,
   onToggleRecord,
   onExportRecording,
   onReplayFile,
@@ -223,6 +225,12 @@ export function DebugPanel({
           />
         </label>
       </div>
+
+      {recordCapReached && (
+        <p className="font-mono text-[10px] text-[var(--color-rose)]" role="status">
+          Recording cap reached (3600 frames). Save or start a new recording.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2 pt-1">
         <button

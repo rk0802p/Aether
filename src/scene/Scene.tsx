@@ -1,7 +1,8 @@
 import { Environment, Lightformer } from "@react-three/drei";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
 import type * as THREE from "three";
+import { inputBus } from "../input/inputBus";
 import { evaluateQualityTier, getTierDpr } from "../lib/adaptiveQuality";
 import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
@@ -10,6 +11,47 @@ import { Cursor3D } from "./Cursor3D";
 import { HandGhost } from "./HandGhost";
 import { DEFAULT_LIGHTING, LIGHTING_PRESETS } from "./presets";
 import { Rooms } from "./Rooms";
+
+function DemandInvalidator() {
+  const { invalidate } = useThree();
+  const activeUntilRef = useRef(0);
+
+  useEffect(() => {
+    const bump = (durationMs = 800): void => {
+      activeUntilRef.current = Math.max(
+        activeUntilRef.current,
+        performance.now() + durationMs,
+      );
+      invalidate();
+    };
+
+    const unsubBus = inputBus.subscribe(() => {
+      bump(600);
+    });
+    const unsubUi = useUiStore.subscribe(() => {
+      bump(900);
+    });
+    // Initial warmup frames so environment & lighting settle immediately.
+    bump(1200);
+
+    return () => {
+      unsubBus();
+      unsubUi();
+    };
+  }, [invalidate]);
+
+  useFrame(() => {
+    if (
+      performance.now() < activeUntilRef.current ||
+      handStore.isGrabbing ||
+      handStore.ghostActive
+    ) {
+      invalidate();
+    }
+  });
+
+  return null;
+}
 
 function DynamicLights() {
   const keyLightRef = useRef<THREE.PointLight | null>(null);
@@ -104,10 +146,12 @@ export function Scene() {
       aria-label="Interactive 3D product showcase across Showroom, Materials, and Studio rooms"
     >
       <Canvas
+        frameloop="demand"
         dpr={getTierDpr(qualityTier)}
         camera={{ fov: 45, near: 0.1, far: 100, position: [0, 0.5, 5.2] }}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       >
+        <DemandInvalidator />
         <AdaptiveQualityMonitor />
         <DynamicLights />
         <Environment resolution={envRes}>

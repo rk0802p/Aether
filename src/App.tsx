@@ -5,6 +5,7 @@ import { loadCalibration } from "./calibration";
 import { createGestureEngine, type GestureEngine } from "./gestures";
 import { createGestureConfig } from "./gestures/config";
 import { inputBus } from "./input/inputBus";
+import { computeLookahead } from "./input/lookahead";
 import { attachMouseFallback } from "./input/mouseFallback";
 import { log } from "./lib/log";
 import { formatLookHash, parseLookHash } from "./lib/shareLook";
@@ -46,6 +47,10 @@ import { PresetBar } from "./ui/PresetBar";
 import { RoomIndicator } from "./ui/RoomIndicator";
 import { RoomTabs } from "./ui/RoomTabs";
 import { SettingsDrawer } from "./ui/SettingsDrawer";
+
+const MAX_CUSTOM_MODEL_BYTES = 50 * 1024 * 1024;
+const MAX_RECORDED_FRAMES = 3600;
+const cursorLookaheadScratch: [number, number] = [0, 0];
 
 const Scene = lazy(() =>
   import("./scene/Scene").then((m) => ({ default: m.Scene })),
@@ -114,6 +119,8 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [recordedCount, setRecordedCount] = useState(0);
+  const [recordCapReached, setRecordCapReached] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isBenchRoute, setIsBenchRoute] = useState(
     () => window.location.hash === "#bench",
   );
@@ -263,6 +270,13 @@ export function App() {
     }
 
     if (isRecordingRef.current) {
+      if (recordedFramesRef.current.length >= MAX_RECORDED_FRAMES) {
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        setRecordedCount(recordedFramesRef.current.length);
+        setRecordCapReached(true);
+        return;
+      }
       recordedFramesRef.current.push({
         t: Math.round(frame.timestampMs),
         videoWidth: frame.videoWidth,
@@ -394,6 +408,7 @@ export function App() {
     } else {
       recordedFramesRef.current = [];
       setRecordedCount(0);
+      setRecordCapReached(false);
       isRecordingRef.current = true;
       setIsRecording(true);
     }
@@ -463,10 +478,24 @@ export function App() {
       const now = performance.now();
       const dtSec = Math.max((now - lastCursorMs) / 1000, 0.008);
       lastCursorMs = now;
-      handStore.cursorVelNdc[0] = (ndc[0] - handStore.cursorNdc[0]) / dtSec;
-      handStore.cursorVelNdc[1] = (ndc[1] - handStore.cursorNdc[1]) / dtSec;
-      handStore.cursorNdc[0] = ndc[0];
-      handStore.cursorNdc[1] = ndc[1];
+      const vx = (ndc[0] - handStore.cursorNdc[0]) / dtSec;
+      const vy = (ndc[1] - handStore.cursorNdc[1]) / dtSec;
+      handStore.cursorVelNdc[0] = vx;
+      handStore.cursorVelNdc[1] = vy;
+
+      // Single unified cursor point: OneEuro (from engine) + optional lookahead.
+      const lookaheadMs = useUiStore.getState().lookaheadMs;
+      computeLookahead(
+        ndc[0],
+        ndc[1],
+        vx,
+        vy,
+        lookaheadMs,
+        lookaheadMs > 0,
+        cursorLookaheadScratch,
+      );
+      handStore.cursorNdc[0] = cursorLookaheadScratch[0];
+      handStore.cursorNdc[1] = cursorLookaheadScratch[1];
     };
 
     const unsubscribeBus = inputBus.subscribe((event) => {
@@ -607,9 +636,72 @@ export function App() {
     };
   }, [customModelUrl]);
 
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const prefetch = (): void => {
+      void import("./scene/Scene");
+      const assetVer =
+        typeof __ASSET_VERSION__ !== "undefined" ? __ASSET_VERSION__ : "dev";
+      void fetch(`/assets/product.glb?v=${assetVer}`).catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(prefetch);
+      return () => {
+        window.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(prefetch, 200);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [welcomeOpen]);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 4500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [toastMessage]);
+
   const loadCustomModelFile = useCallback((file: File) => {
     const lower = file.name.toLowerCase();
     if (!lower.endsWith(".glb") && !lower.endsWith(".gltf")) {
+      setToastMessage("Unsupported file type. Please choose a .glb or self-contained .gltf file.");
+      return;
+    }
+    if (file.size > MAX_CUSTOM_MODEL_BYTES) {
+      setToastMessage("Model exceeds the 50 MB size limit.");
+      return;
+    }
+    if (lower.endsWith(".gltf")) {
+      void file.text().then((raw) => {
+        try {
+          const parsed = JSON.parse(raw) as {
+            buffers?: Array<{ uri?: string }>;
+            images?: Array<{ uri?: string }>;
+          };
+          const hasExternalBuffer = parsed.buffers?.some(
+            (b) => typeof b.uri === "string" && !b.uri.startsWith("data:"),
+          );
+          const hasExternalImage = parsed.images?.some(
+            (i) => typeof i.uri === "string" && !i.uri.startsWith("data:"),
+          );
+          if (hasExternalBuffer || hasExternalImage) {
+            setToastMessage(
+              "External .gltf resources are not supported. Export as a single .glb file.",
+            );
+            return;
+          }
+          const nextUrl = URL.createObjectURL(file);
+          useUiStore.getState().setCustomModel(nextUrl, file.name);
+          inputBus.emit({ type: "reset-view" });
+        } catch {
+          setToastMessage("Invalid .gltf JSON file.");
+        }
+      });
       return;
     }
     const nextUrl = URL.createObjectURL(file);
@@ -893,11 +985,21 @@ export function App() {
         </div>
       )}
 
+      {toastMessage && (
+        <div
+          className="fixed top-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[var(--color-rose)]/50 bg-[var(--color-glass-dark)] px-4 py-1.5 text-xs text-[var(--color-rose)] backdrop-blur-[12px]"
+          role="alert"
+        >
+          {toastMessage}
+        </div>
+      )}
+
       <DebugPanel
         config={gestureConfigRef.current}
         isRecording={isRecording}
         isReplaying={isReplaying}
         recordedCount={recordedCount}
+        recordCapReached={recordCapReached}
         onToggleRecord={handleToggleRecord}
         onExportRecording={handleExportRecording}
         onReplayFile={handleReplayFile}

@@ -44,6 +44,18 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(ASSET_VERSION),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/three/")) return "three";
+          if (id.includes("node_modules/@react-three/fiber/")) return "r3f";
+          if (id.includes("node_modules/@react-three/drei/")) return "drei";
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     environment: "node",
     include: ["tests/unit/**/*.test.ts"],

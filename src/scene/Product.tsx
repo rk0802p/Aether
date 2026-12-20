@@ -99,6 +99,36 @@ function SneakerModel({
     applyPresetToClone(normalized, preset, wireframeMode, originals);
   }, [normalized, preset, wireframeMode, originals]);
 
+  useEffect(() => {
+    return () => {
+      // Dispose cloned materials/textures/geometries when swapping or unmounting.
+      normalized.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(child.material)
+          ? child.material
+          : [child.material];
+        for (const m of mats) {
+          if (m instanceof THREE.Material) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              m.map?.dispose();
+              m.normalMap?.dispose();
+              m.roughnessMap?.dispose();
+              m.metalnessMap?.dispose();
+              m.emissiveMap?.dispose();
+            }
+            m.dispose();
+          }
+        }
+        if (child.geometry instanceof THREE.BufferGeometry && modelUrl.startsWith("blob:")) {
+          child.geometry.dispose();
+        }
+      });
+      if (modelUrl.startsWith("blob:")) {
+        useGLTF.clear(modelUrl);
+      }
+    };
+  }, [normalized, modelUrl]);
+
   return <primitive object={normalized} />;
 }
 

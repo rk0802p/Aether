@@ -2,12 +2,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { easing } from "maath";
 import { useRef } from "react";
 import * as THREE from "three";
-import { computeLookahead } from "../input/lookahead";
 import { handStore } from "../store/handStore";
-import { useUiStore } from "../store/uiStore";
 
 const CURSOR_DEPTH = 3.2;
-const lookaheadScratch: [number, number] = [0, 0];
 const ndcScratch = new THREE.Vector3();
 const dirScratch = new THREE.Vector3();
 const targetWorld = new THREE.Vector3();
@@ -16,8 +13,9 @@ const colorAccent = new THREE.Color("#F4C99E");
 const colorHover = new THREE.Color("#F6EFE6");
 
 /**
- * 3D spatial cursor that tracks `handStore.cursorNdc`, tightens on pinch/grab,
- * highlights on hover, and scales an inner dwell indicator.
+ * 3D spatial cursor that renders directly at `handStore.cursorNdc` (the single
+ * unified OneEuro + lookahead point also used for Interactable hit-testing),
+ * tightens on pinch/grab, highlights on hover, and scales an inner dwell indicator.
  */
 export function Cursor3D() {
   const groupRef = useRef<THREE.Group | null>(null);
@@ -29,23 +27,12 @@ export function Cursor3D() {
     const group = groupRef.current;
     if (!group) return;
 
-    const lookaheadMs = useUiStore.getState().lookaheadMs;
-    computeLookahead(
-      handStore.cursorNdc[0],
-      handStore.cursorNdc[1],
-      handStore.cursorVelNdc[0],
-      handStore.cursorVelNdc[1],
-      lookaheadMs,
-      lookaheadMs > 0,
-      lookaheadScratch,
-    );
-
-    ndcScratch.set(lookaheadScratch[0], lookaheadScratch[1], 0.5);
+    ndcScratch.set(handStore.cursorNdc[0], handStore.cursorNdc[1], 0.5);
     ndcScratch.unproject(camera);
     dirScratch.copy(ndcScratch).sub(camera.position).normalize();
     targetWorld.copy(camera.position).addScaledVector(dirScratch, CURSOR_DEPTH);
 
-    easing.damp3(group.position, targetWorld, 0.05, delta);
+    group.position.copy(targetWorld);
     group.quaternion.copy(camera.quaternion);
 
     const targetScale = handStore.isGrabbing

@@ -21,10 +21,13 @@ const dragPlane = new THREE.Plane();
 const camDir = new THREE.Vector3();
 const hitPoint = new THREE.Vector3();
 const worldOrigin = new THREE.Vector3();
+const proxyBox = new THREE.Box3();
 
 /**
  * Wraps any 3D mesh group with InputBus-driven raycasting for hover, select, and
- * camera-facing plane grab interactions.
+ * camera-facing plane grab interactions. Uses a bounding-box pre-test before
+ * recursive mesh raycasts and keeps callbacks in refs so the bus subscription
+ * is created once.
  */
 export function Interactable({
   children,
@@ -38,6 +41,19 @@ export function Interactable({
   const groupRef = useRef<THREE.Group | null>(null);
   const { camera } = useThree();
 
+  const callbacksRef = useRef({
+    onHoverChange,
+    onSelect,
+    onGrabStart,
+    onGrabMove,
+    onGrabEnd,
+  });
+  callbacksRef.current.onHoverChange = onHoverChange;
+  callbacksRef.current.onSelect = onSelect;
+  callbacksRef.current.onGrabStart = onGrabStart;
+  callbacksRef.current.onGrabMove = onGrabMove;
+  callbacksRef.current.onGrabEnd = onGrabEnd;
+
   const stateRef = useRef({
     hovered: false,
     grabbed: false,
@@ -48,58 +64,64 @@ export function Interactable({
     const testHit = (ndc: readonly [number, number]): THREE.Vector3 | null => {
       const group = groupRef.current;
       if (!group) return null;
+      // Hit-test the unified rendered cursor NDC point.
       ndcVec.set(ndc[0], ndc[1]);
       raycaster.setFromCamera(ndcVec, camera);
+      // Cheap bounding-box pre-test before recursive triangle raycast.
+      proxyBox.setFromObject(group);
+      if (proxyBox.isEmpty() || !raycaster.ray.intersectsBox(proxyBox)) {
+        return null;
+      }
       const hits = raycaster.intersectObject(group, true);
       const first = hits[0];
       return first ? first.point : null;
     };
 
     const unsubscribe = inputBus.subscribe((event) => {
-      const state = stateRef.current;
+      const cbs = callbacksRef.current;
 
       switch (event.type) {
         case "hover": {
-          const hit = testHit(event.ndc);
+          const hit = testHit(handStore.cursorNdc);
           const nowHovered = hit !== null;
           if (nowHovered !== state.hovered) {
             state.hovered = nowHovered;
             handStore.isHovering = nowHovered;
-            onHoverChange?.(nowHovered);
+            cbs.onHoverChange?.(nowHovered);
           }
           break;
         }
         case "select": {
-          const hit = testHit(event.ndc);
+          const hit = testHit(handStore.cursorNdc);
           if (hit !== null) {
-            onSelect?.();
+            cbs.onSelect?.();
           }
           break;
         }
         case "grab-start": {
-          const hit = testHit(event.ndc);
+          const hit = testHit(handStore.cursorNdc);
           if (hit !== null) {
             state.grabbed = true;
             camera.getWorldDirection(camDir);
             groupRef.current?.getWorldPosition(worldOrigin);
             dragPlane.setFromNormalAndCoplanarPoint(camDir, hit);
-            onGrabStart?.(hit);
+            cbs.onGrabStart?.(hit);
           }
           break;
         }
         case "grab-move": {
           if (!state.grabbed) break;
-          ndcVec.set(event.ndc[0], event.ndc[1]);
+          ndcVec.set(handStore.cursorNdc[0], handStore.cursorNdc[1]);
           raycaster.setFromCamera(ndcVec, camera);
           if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
-            onGrabMove?.(hitPoint);
+            cbs.onGrabMove?.(hitPoint);
           }
           break;
         }
         case "grab-end": {
           if (state.grabbed) {
             state.grabbed = false;
-            onGrabEnd?.();
+            cbs.onGrabEnd?.();
           }
           break;
         }
@@ -114,7 +136,7 @@ export function Interactable({
       }
       unsubscribe();
     };
-  }, [camera, onGrabEnd, onGrabMove, onGrabStart, onHoverChange, onSelect]);
+  }, [camera]);
 
   return (
     <group ref={groupRef} position={position}>
