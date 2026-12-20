@@ -22,6 +22,7 @@ import { OfflineNotice } from "./ui/OfflineNotice";
 import { Onboarding } from "./ui/Onboarding";
 import { PermissionGate } from "./ui/PermissionGate";
 import { PresetBar } from "./ui/PresetBar";
+import { ProductHotspots } from "./ui/ProductHotspots";
 import { RoomIndicator } from "./ui/RoomIndicator";
 import { RoomTabs } from "./ui/RoomTabs";
 import { SceneErrorBoundary } from "./ui/SceneErrorBoundary";
@@ -176,6 +177,7 @@ export function App() {
       <PresetBar />
       <RoomIndicator />
       <LiveAnnouncer />
+      <ProductHotspots visible={!welcomeOpen} />
 
       {!welcomeOpen && (
         <CameraChip
