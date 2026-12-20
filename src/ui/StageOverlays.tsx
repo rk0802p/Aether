@@ -127,7 +127,11 @@ export function StageActionDock({
       wireframeMode={wireframeMode}
       onSnap={() => {
         const canvas = stageRef.current?.querySelector("canvas");
-        if (canvas) downloadCanvasScreenshot(canvas);
+        if (!canvas) return;
+        const ui = useUiStore.getState();
+        const roomName = ["Showroom", "Materials", "Studio"][ui.roomIndex] ?? "Showroom";
+        const matName = MATERIAL_PRESETS[ui.materialIndex]?.name ?? "Original Finish";
+        downloadCanvasScreenshot(canvas, `Aether · ${roomName} · ${matName}`);
       }}
       onResetView={() => {
         inputBus.emit({ type: "reset-view" });

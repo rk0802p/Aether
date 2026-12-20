@@ -193,9 +193,31 @@ export function startClipRecording(
 
 /**
  * Captures a PNG screenshot from the WebGL canvas and triggers download.
+ * When `caption` is provided, composites a subtle client-side branded caption bar.
  */
-export function downloadCanvasScreenshot(canvas: HTMLCanvasElement): void {
-  canvas.toBlob((blob) => {
+export function downloadCanvasScreenshot(
+  canvas: HTMLCanvasElement,
+  caption?: string,
+): void {
+  let source: HTMLCanvasElement = canvas;
+  if (caption && canvas.width > 0 && canvas.height > 0) {
+    const out = document.createElement("canvas");
+    const barH = Math.max(36, Math.round(canvas.height * 0.06));
+    out.width = canvas.width;
+    out.height = canvas.height + barH;
+    const ctx = out.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#0B0D18";
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(canvas, 0, 0);
+      ctx.fillStyle = "#F4C99E";
+      ctx.font = `600 ${String(Math.max(12, Math.round(barH * 0.36)))}px system-ui, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.fillText(caption, 18, canvas.height + barH / 2);
+      source = out;
+    }
+  }
+  source.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

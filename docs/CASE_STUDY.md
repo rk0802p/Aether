@@ -21,11 +21,11 @@ Aether splits per-frame work from React UI state:
 
 ## 5. Measured Numbers
 <!-- METRICS:START -->
-- **First-paint JS (static closure, gzip):** `101.89 kB` (`index-Ch8wZpHn.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
-- **Total JS (all chunks, gzip):** `441.09 kB`
+- **First-paint JS (static closure, gzip):** `103.05 kB` (`index-BdkgPq8q.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
+- **Total JS (all chunks, gzip):** `442.25 kB`
 - **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
-- **Automated tests:** **101** Vitest unit/fixture tests + Playwright E2E smoke test
+- **Automated tests:** **107** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
 - **Lighthouse (mobile throttled landing):** Accessibility **100**, Best Practices **96**
 - **Fixture benchmark:** View live confusion matrix and engine ms/frame at `#bench`
