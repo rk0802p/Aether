@@ -47,9 +47,9 @@ npm run build        # Production build
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
 - **Automated tests:** **107** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
-- **Benchmark:** Open `/#bench` for the live fixture confusion matrix and engine ms/frame
-- **Developer HUD:** Append `?debug` to the URL and press `D` to inspect FPS, rFPS, inference latency, raw vs corrected handedness, and threshold sliders
-- **Lighthouse (landing):** Accessibility `100`, Best Practices `96`
+- **Benchmark:** Open `/#bench` for the live fixture confusion matrix, per-gesture precision/recall, false-trigger counts, and engine ms/frame
+- **Developer HUD:** Append `?debug` to the URL and press `D` to inspect FPS, rFPS, inference latency, raw vs corrected handedness, segment-labeled v2 recording, and threshold sliders
+- **Bundle & asset gates:** Verified in CI via `scripts/check-bundle-graph.mjs`, `scripts/check-asset-version.mjs`, and `npm run check:wasm`
 
 ## Privacy & Licenses
 

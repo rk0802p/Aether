@@ -27,14 +27,14 @@ Aether splits per-frame work from React UI state:
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
 - **Automated tests:** **107** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
-- **Lighthouse (mobile throttled landing):** Accessibility **100**, Best Practices **96**
-- **Fixture benchmark:** View live confusion matrix and engine ms/frame at `#bench`
+- **Lighthouse (manual baseline, not yet CI-gated):** Re-run Lighthouse CI after installing `@lhci/cli` to track landing scores on every PR.
+- **Fixture benchmark:** View live confusion matrix, per-gesture precision/recall, false-trigger counts, and engine ms/frame at `#bench`
 
 ## 6. Design System: One Climb, Three Skies
 - **Three Atmospheric Rooms:** Room 01 (*Showroom*) uses an indigo hour gradient with faint diagonal hatching; Room 02 (*Materials*) shifts to moon haze with film grain and a live PBR material telemetry card (`MaterialReadout`); Room 03 (*Studio*) moves to cedar smoke with slow flow lines and a `requestAnimationFrame`-driven light-orb coordinate readout (`LightReadout`).
 - **Self-Hosted Typography:** Variable `Bricolage Grotesque` for display/UI, `JetBrains Mono` (`tabular-nums`) for telemetry and hex readouts, and `Silkscreen` for 10 px uppercase gesture badges — all bundled via Fontsource with zero external font requests.
 - **Instrument Framing & Accessibility:** A `1 px` hairline inset frame with corner telemetry, glass surfaces (`backdrop-blur: 18px` gated down by `qualityTier`), `44 px` minimum touch targets, accessible `role="switch"` controls, focus-trapped drawers, and full `prefers-reduced-motion` / `reducedMotionOverride` support.
 
-## 7. What We Would Do Next
-- Move `HandLandmarker` inference into a dedicated Web Worker with `OffscreenCanvas` / `ImageBitmap` transfer if browser WASM loader constraints allow.
-- Add push-palm-forward depth select using hand-size growth rate.
+## 7. Next Steps & Open Measurements
+- Benchmark `HandLandmarker` inside a classic Web Worker on real hardware before deciding whether to merge (see [WORKER_SPIKE.md](./WORKER_SPIKE.md)).
+- Evaluate the opt-in push-palm-forward detector (`depthPushEnabled`, default `false`) on real open-palm clips before exposing a UI toggle.
