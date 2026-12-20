@@ -20,6 +20,7 @@ jobs:
 
       - run: npm ci
       - run: npm run check:wasm
+      - run: node scripts/check-asset-version.mjs
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
