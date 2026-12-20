@@ -1,43 +1,77 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  createTrackingSessionController,
+  type StartCameraResult,
+} from "../../src/tracking/sessionController";
 
-describe("camera session-id race guard", () => {
-  it("disposes stale camera/landmarker when stop or restart increments sessionId before await resolves", async () => {
-    const state = { sessionId: 0 };
-    const stopCam1 = vi.fn();
-    const closeLm1 = vi.fn();
-    const stopCam2 = vi.fn();
-    const closeLm2 = vi.fn();
+describe("createTrackingSessionController", () => {
+  it("rapid start/stop/start leaves exactly one camera stream, landmarker, and loop", async () => {
+    const camStops = [vi.fn(), vi.fn(), vi.fn()];
+    const lmCloses = [vi.fn(), vi.fn(), vi.fn()];
+    const loopStops = [vi.fn(), vi.fn(), vi.fn()];
+    const resolvers: Array<(res: StartCameraResult) => void> = [];
 
-    let resolveFirst!: () => void;
-    const firstPending = new Promise<void>((resolve) => {
-      resolveFirst = resolve;
+    let call = 0;
+    const ctrl = createTrackingSessionController({
+      startCamera: () =>
+        new Promise<StartCameraResult>((resolve) => {
+          resolvers.push(resolve);
+        }),
+      createLandmarker: () => {
+        const idx = call++;
+        const close = lmCloses[idx] ?? vi.fn();
+        return Promise.resolve({ close });
+      },
+      startLoop: () => {
+        const stop = loopStops[Math.min(loopStops.length - 1, Math.max(0, call - 1))] ?? vi.fn();
+        return { stop };
+      },
+      onReady: vi.fn(),
+      onCameraError: vi.fn(),
+      onInitError: vi.fn(),
+      onStop: vi.fn(),
     });
 
-    const startSession = async (
-      wait: Promise<void>,
-      camStop: () => void,
-      lmClose: () => void,
-    ): Promise<boolean> => {
-      const myId = ++state.sessionId;
-      await wait;
-      if (state.sessionId !== myId) {
-        camStop();
-        lmClose();
-        return false;
-      }
-      return true;
-    };
+    const p1 = ctrl.start();
+    ctrl.stop("idle");
+    const p2 = ctrl.start();
+    const p3 = ctrl.start();
 
-    const p1 = startSession(firstPending, stopCam1, closeLm1);
-    const p2 = startSession(Promise.resolve(), stopCam2, closeLm2);
+    // Resolve out of order: p3 first, then stale p1, then stale p2.
+    resolvers[2]?.({ ok: true, session: { stop: camStops[2] ?? vi.fn() } });
+    await p3;
+    resolvers[0]?.({ ok: true, session: { stop: camStops[0] ?? vi.fn() } });
+    await p1;
+    resolvers[1]?.({ ok: true, session: { stop: camStops[1] ?? vi.fn() } });
+    await p2;
 
-    expect(await p2).toBe(true);
-    resolveFirst();
-    expect(await p1).toBe(false);
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 1, landmarkers: 1, loops: 1 });
+    expect(camStops[0]).toHaveBeenCalledTimes(1);
+    expect(camStops[1]).toHaveBeenCalledTimes(1);
+    expect(camStops[2]).not.toHaveBeenCalled();
+    expect(lmCloses[0]).toHaveBeenCalledTimes(1);
+    expect(lmCloses[1]).toHaveBeenCalledTimes(1);
+    expect(lmCloses[2]).not.toHaveBeenCalled();
+  });
 
-    expect(stopCam1).toHaveBeenCalledTimes(1);
-    expect(closeLm1).toHaveBeenCalledTimes(1);
-    expect(stopCam2).not.toHaveBeenCalled();
-    expect(closeLm2).not.toHaveBeenCalled();
+  it("ignores stale disconnect callback after restart", async () => {
+    const disconnects: Array<() => void> = [];
+    const ctrl = createTrackingSessionController({
+      startCamera: (onDisconnect) => {
+        disconnects.push(onDisconnect);
+        return Promise.resolve({ ok: true, session: { stop: vi.fn() } });
+      },
+      createLandmarker: () => Promise.resolve({ close: vi.fn() }),
+      startLoop: () => ({ stop: vi.fn() }),
+      onReady: vi.fn(),
+      onCameraError: vi.fn(),
+      onInitError: vi.fn(),
+      onStop: vi.fn(),
+    });
+
+    await ctrl.start();
+    await ctrl.start();
+    disconnects[0]?.();
+    expect(ctrl.getActiveCounts()).toEqual({ cameras: 1, landmarkers: 1, loops: 1 });
   });
 });

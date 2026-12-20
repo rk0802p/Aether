@@ -1,0 +1,106 @@
+export type ManagedCameraSession = {
+  stop: () => void;
+};
+
+export type ManagedLandmarker = {
+  close: () => void;
+};
+
+export type ManagedTrackingLoop = {
+  stop: () => void;
+};
+
+export type StartCameraResult =
+  | { ok: true; session: ManagedCameraSession }
+  | { ok: false; reason: string; status: "denied" | "unavailable" | "lost" };
+
+export type SessionControllerDeps = {
+  startCamera: (onDisconnect: () => void) => Promise<StartCameraResult>;
+  createLandmarker: () => Promise<ManagedLandmarker>;
+  startLoop: (
+    landmarker: ManagedLandmarker,
+    isCurrent: () => boolean,
+  ) => ManagedTrackingLoop;
+  onReady: () => void;
+  onCameraError: (reason: string, status: "denied" | "unavailable" | "lost") => void;
+  onInitError: (error: unknown) => void;
+  onStop: (nextStatus: "idle" | "lost") => void;
+};
+
+export type TrackingSessionController = {
+  start: () => Promise<void>;
+  stop: (nextStatus?: "idle" | "lost") => void;
+  getActiveCounts: () => { cameras: number; landmarkers: number; loops: number };
+};
+
+/**
+ * Manages camera, HandLandmarker, and tracking-loop lifecycles with an
+ * incrementing session id so rapid start/stop/start calls never leak streams
+ * or leave duplicate loops running.
+ */
+export function createTrackingSessionController(
+  deps: SessionControllerDeps,
+): TrackingSessionController {
+  let sessionId = 0;
+  let activeCamera: ManagedCameraSession | null = null;
+  let activeLandmarker: ManagedLandmarker | null = null;
+  let activeLoop: ManagedTrackingLoop | null = null;
+
+  const stop = (nextStatus: "idle" | "lost" = "idle"): void => {
+    sessionId += 1;
+    activeLoop?.stop();
+    activeLoop = null;
+    activeCamera?.stop();
+    activeCamera = null;
+    activeLandmarker?.close();
+    activeLandmarker = null;
+    deps.onStop(nextStatus);
+  };
+
+  const start = async (): Promise<void> => {
+    stop("idle");
+    const currentId = sessionId;
+
+    try {
+      const [camResult, landmarker] = await Promise.all([
+        deps.startCamera(() => {
+          if (sessionId !== currentId) return;
+          stop("lost");
+        }),
+        deps.createLandmarker(),
+      ]);
+
+      if (sessionId !== currentId) {
+        if (camResult.ok) camResult.session.stop();
+        landmarker.close();
+        return;
+      }
+
+      if (!camResult.ok) {
+        landmarker.close();
+        deps.onCameraError(camResult.reason, camResult.status);
+        return;
+      }
+
+      activeCamera = camResult.session;
+      activeLandmarker = landmarker;
+      activeLoop = deps.startLoop(landmarker, () => sessionId === currentId);
+      deps.onReady();
+    } catch (error) {
+      if (sessionId === currentId) {
+        stop("idle");
+        deps.onInitError(error);
+      }
+    }
+  };
+
+  return {
+    start,
+    stop,
+    getActiveCounts: () => ({
+      cameras: activeCamera ? 1 : 0,
+      landmarkers: activeLandmarker ? 1 : 0,
+      loops: activeLoop ? 1 : 0,
+    }),
+  };
+}
