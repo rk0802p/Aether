@@ -3,6 +3,7 @@ import { clearCalibration } from "../calibration";
 import { GESTURE_CONFIG } from "../gestures/config";
 import { useUiStore } from "../store/uiStore";
 import type { CameraDevice } from "../tracking/camera";
+import { useFocusTrap } from "./useFocusTrap";
 
 export type SettingsDrawerProps = {
   open: boolean;
@@ -64,6 +65,8 @@ export function SettingsDrawer({
   onStopCamera,
 }: SettingsDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(drawerRef, open);
 
   const trackingStatus = useUiStore((state) => state.trackingStatus);
   const clutchEnabled = useUiStore((state) => state.clutchEnabled);
@@ -117,6 +120,7 @@ export function SettingsDrawer({
       onClick={onClose}
     >
       <aside
+        ref={drawerRef}
         className={`flex h-full w-80 max-w-[90vw] flex-col justify-between border-l border-white/12 p-5 text-[var(--color-paper)] shadow-[-20px_0_50px_rgba(0,0,0,0.55)] ${glassClass}`}
         aria-label="Settings"
         role="dialog"
@@ -303,6 +307,18 @@ export function SettingsDrawer({
               checked={soundEnabled}
               onChange={setSoundEnabled}
             />
+          </section>
+
+          {/* About / Attribution */}
+          <section className="space-y-1.5 border-t border-[var(--color-hairline)] pt-4 text-[11px] leading-relaxed text-[var(--color-paper-dim)]">
+            <h3 className="font-mono text-[11px] tracking-[0.08em] text-[var(--color-paper-dim)] uppercase">
+              About
+            </h3>
+            <p>
+              Hero shoe model (MaterialsVariantsShoe) by Shopify via KhronosGroup
+              glTF-Sample-Assets, licensed under CC-BY 4.0.
+            </p>
+            <p>Hand tracking powered locally by MediaPipe HandLandmarker (Apache-2.0).</p>
           </section>
         </div>
 

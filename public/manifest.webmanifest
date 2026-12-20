@@ -1,0 +1,17 @@
+{
+  "name": "Aether — Spatial Interface",
+  "short_name": "Aether",
+  "description": "Interactive 3D spatial product showcase controlled by webcam hand tracking, mouse, or touch.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0D18",
+  "theme_color": "#23284F",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

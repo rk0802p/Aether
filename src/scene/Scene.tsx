@@ -142,7 +142,6 @@ export function Scene() {
   return (
     <div
       className="fixed inset-0 z-0 h-full w-full"
-      role="img"
       aria-label="Interactive 3D product showcase across Showroom, Materials, and Studio rooms"
     >
       <Canvas

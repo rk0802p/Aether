@@ -7,6 +7,7 @@ import {
 import { createGestureConfig } from "../gestures/config";
 import { dist2, FINGER_JOINTS, pinchRatio } from "../gestures/geometry";
 import type { TrackedHand } from "../tracking/types";
+import { useFocusTrap } from "./useFocusTrap";
 
 const HOLD_DURATION_MS = 1500;
 const WARMUP_DISCARD_MS = 400;
@@ -46,6 +47,8 @@ export function CalibrationModal({
   const extensionSamplesRef = useRef<number[]>([]);
   const meterFillRef = useRef<HTMLDivElement | null>(null);
   const ratioTextRef = useRef<HTMLSpanElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -160,6 +163,7 @@ export function CalibrationModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-40 flex items-center justify-center bg-[var(--color-ink)]/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

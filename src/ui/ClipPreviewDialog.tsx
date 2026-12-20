@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFocusTrap } from "./useFocusTrap";
 
 export type ClipPreviewDialogProps = {
   clipUrl: string;
@@ -14,6 +15,8 @@ function formatBytes(bytes: number): string {
 export function ClipPreviewDialog({ clipUrl, onClose }: ClipPreviewDialogProps) {
   const [fileSize, setFileSize] = useState<string>("--");
   const [durationSec, setDurationSec] = useState<string>("--");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +39,7 @@ export function ClipPreviewDialog({ clipUrl, onClose }: ClipPreviewDialogProps) 
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-40 flex items-center justify-center bg-[var(--color-ink)]/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

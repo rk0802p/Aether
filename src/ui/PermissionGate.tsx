@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useUiStore } from "../store/uiStore";
+import { useFocusTrap } from "./useFocusTrap";
 
 export type PermissionGateProps = {
   open: boolean;
@@ -16,11 +18,14 @@ export function PermissionGate({
   onUseMouse,
 }: PermissionGateProps) {
   const qualityTier = useUiStore((state) => state.qualityTier);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#090B16]/30 p-4"
       role="dialog"
       aria-modal="true"

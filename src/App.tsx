@@ -821,6 +821,10 @@ export function App() {
       <PresetBar />
       <RoomIndicator />
 
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {`Room ${["Showroom", "Materials", "Studio"][roomIndex] ?? "Showroom"}. Material ${MATERIAL_PRESETS[materialIndex]?.name ?? "Original Finish"}. Lighting ${LIGHTING_PRESETS[lightingIndex]?.name ?? "Daybreak"}.`}
+      </div>
+
       {!welcomeOpen && (
         <CameraChip
           status={trackingStatus}
