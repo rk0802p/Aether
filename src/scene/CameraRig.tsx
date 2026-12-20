@@ -17,7 +17,7 @@ const lookTarget = new THREE.Vector3(0, 0.1, 0);
  * Respects `prefers-reduced-motion` by disabling parallax and shortening damping.
  */
 export function CameraRig() {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const reducedMotionRef = useRef(false);
 
   useEffect(() => {
@@ -47,6 +47,9 @@ export function CameraRig() {
 
     targetPos.set(roomX + parallaxX, CAMERA_Y + parallaxY, CAMERA_Z);
     easing.damp3(camera.position, targetPos, reduced ? 0.04 : 0.26, delta);
+    if (camera.position.distanceToSquared(targetPos) > 1e-6) {
+      invalidate();
+    }
 
     lookTarget.set(roomX, 0.1, 0);
     camera.lookAt(lookTarget);

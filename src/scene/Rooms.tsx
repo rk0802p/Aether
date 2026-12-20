@@ -1,4 +1,4 @@
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { easing } from "maath";
 import { useRef, useState } from "react";
 import * as THREE from "three";
@@ -28,6 +28,7 @@ function SwatchOrb({
 }) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh | null>(null);
+  const { invalidate } = useThree();
 
   useFrame((_, delta) => {
     const mesh = meshRef.current;
@@ -36,6 +37,9 @@ function SwatchOrb({
     easing.damp(mesh.scale, "x", target, 0.1, delta);
     easing.damp(mesh.scale, "y", target, 0.1, delta);
     easing.damp(mesh.scale, "z", target, 0.1, delta);
+    if (Math.abs(mesh.scale.x - target) > 1e-3) {
+      invalidate();
+    }
   });
 
   return (
@@ -66,6 +70,7 @@ function SwatchOrb({
 
 function LightHandle({ roomX }: { roomX: number }) {
   const meshRef = useRef<THREE.Mesh | null>(null);
+  const { invalidate } = useThree();
   const [hovered, setHovered] = useState(false);
   const grabbedRef = useRef(false);
   const targetRef = useRef(new THREE.Vector3(1.5, 1.1, 0.8));
@@ -78,6 +83,12 @@ function LightHandle({ roomX }: { roomX: number }) {
     easing.damp(mesh.scale, "x", scale, 0.1, delta);
     easing.damp(mesh.scale, "y", scale, 0.1, delta);
     easing.damp(mesh.scale, "z", scale, 0.1, delta);
+    if (
+      mesh.position.distanceToSquared(targetRef.current) > 1e-6 ||
+      Math.abs(mesh.scale.x - scale) > 1e-3
+    ) {
+      invalidate();
+    }
   });
 
   return (

@@ -50,6 +50,7 @@ function DemandInvalidator({
   }, [activeRef, invalidate]);
 
   useFrame(() => {
+    handStore.renderedFrames += 1;
     const active =
       performance.now() < activeUntilRef.current ||
       handStore.isGrabbing ||

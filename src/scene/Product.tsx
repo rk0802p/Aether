@@ -1,5 +1,5 @@
 import { useGLTF } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { easing } from "maath";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -160,6 +160,7 @@ export function Product({
   interactive = true,
 }: ProductProps) {
   const meshGroupRef = useRef<THREE.Group | null>(null);
+  const { invalidate } = useThree();
   const materialIndex = useUiStore((state) => state.materialIndex);
   const customModelUrl = useUiStore((state) => state.customModelUrl);
   const wireframeMode = useUiStore((state) => state.wireframeMode);
@@ -226,6 +227,16 @@ export function Product({
       const decay = Math.exp(-3.2 * delta);
       s.velX *= decay;
       s.velY *= decay;
+
+      const moving =
+        Math.abs(s.velX) > 1e-3 ||
+        Math.abs(s.velY) > 1e-3 ||
+        group.position.distanceToSquared(s.targetPos) > 1e-6 ||
+        Math.abs(group.scale.x - s.targetScale) > 1e-4 ||
+        Math.abs(group.rotation.z + s.twoHandRotZ) > 1e-4;
+      if (moving) {
+        invalidate();
+      }
     } else {
       group.rotation.y += 0.25 * delta;
     }

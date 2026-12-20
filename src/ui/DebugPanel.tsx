@@ -97,16 +97,22 @@ export function DebugPanel({
     if (!debugEnabled || !open) return;
     let rafId = 0;
     let lastTime = performance.now();
+    let lastRenderedFrames = handStore.renderedFrames;
     let fpsSmoothed = 0;
+    let rFpsSmoothed = 0;
 
     const tick = (now: number): void => {
       const dtMs = Math.max(now - lastTime, 1);
       lastTime = now;
       const instantFps = 1000 / dtMs;
       fpsSmoothed = fpsSmoothed === 0 ? instantFps : fpsSmoothed * 0.9 + instantFps * 0.1;
+      const dFrames = Math.max(0, handStore.renderedFrames - lastRenderedFrames);
+      lastRenderedFrames = handStore.renderedFrames;
+      const instantRFps = (dFrames * 1000) / dtMs;
+      rFpsSmoothed = rFpsSmoothed === 0 ? instantRFps : rFpsSmoothed * 0.9 + instantRFps * 0.1;
 
       if (metricsRef.current) {
-        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms (${handStore.latencySource})`;
+        metricsRef.current.textContent = `FPS ${fpsSmoothed.toFixed(0)} | rFPS ${rFpsSmoothed.toFixed(0)} | Inf ${handStore.inferenceMs.toFixed(1)} ms | Lat ${handStore.latencyMs.toFixed(1)} ms (${handStore.latencySource})`;
       }
       rafId = requestAnimationFrame(tick);
     };
