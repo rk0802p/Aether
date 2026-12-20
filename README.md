@@ -41,11 +41,11 @@ npm run build        # Production build
 ## Measured Metrics
 
 <!-- METRICS:START -->
-- **First-paint JS (static closure, gzip):** `103.05 kB` (`index-BdkgPq8q.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
-- **Total JS (all chunks, gzip):** `442.25 kB`
+- **First-paint JS (static closure, gzip):** `103.16 kB` (`index-Cm45OQit.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
+- **Total JS (all chunks, gzip):** `442.37 kB`
 - **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
-- **Automated tests:** **107** Vitest unit/fixture tests + Playwright E2E smoke test
+- **Automated tests:** **109** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
 - **Benchmark:** Open `/#bench` for the live fixture confusion matrix, per-gesture precision/recall, false-trigger counts, and engine ms/frame
 - **Developer HUD:** Append `?debug` to the URL and press `D` to inspect FPS, rFPS, inference latency, raw vs corrected handedness, segment-labeled v2 recording, and threshold sliders

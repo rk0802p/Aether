@@ -21,11 +21,11 @@ Aether splits per-frame work from React UI state:
 
 ## 5. Measured Numbers
 <!-- METRICS:START -->
-- **First-paint JS (static closure, gzip):** `103.05 kB` (`index-BdkgPq8q.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
-- **Total JS (all chunks, gzip):** `442.25 kB`
+- **First-paint JS (static closure, gzip):** `103.16 kB` (`index-Cm45OQit.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
+- **Total JS (all chunks, gzip):** `442.37 kB`
 - **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
-- **Automated tests:** **107** Vitest unit/fixture tests + Playwright E2E smoke test
+- **Automated tests:** **109** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
 - **Lighthouse (manual baseline, not yet CI-gated):** Re-run Lighthouse CI after installing `@lhci/cli` to track landing scores on every PR.
 - **Fixture benchmark:** View live confusion matrix, per-gesture precision/recall, false-trigger counts, and engine ms/frame at `#bench`
