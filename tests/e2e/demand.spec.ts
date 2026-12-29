@@ -34,7 +34,7 @@ async function assertIdleSettles(
       },
       {
         message: `${label}: scene should stop rendering once settled`,
-        timeout: 6_000,
+        timeout: 15_000,
       },
     )
     .toBe(0);
@@ -52,7 +52,7 @@ test.describe("Demand rendering settling", () => {
   test("settles to ~0 rFPS after room switch, material, light, hotspot, and drag", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
     const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });

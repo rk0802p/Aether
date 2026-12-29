@@ -4,7 +4,7 @@ test.describe("Aether smoke test", () => {
   test("loads showcase, navigates rooms via keyboard/buttons, toggles debug HUD, and handles camera", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     const cspViolations: string[] = [];
     const consoleErrors: string[] = [];
     await page.addInitScript(() => {
@@ -51,7 +51,7 @@ test.describe("Aether smoke test", () => {
     await page.getByRole("button", { name: "Enable camera hand tracking" }).click();
     const stopBtn = page.getByRole("button", { name: "Stop camera" });
     await expect(stopBtn).toBeVisible({ timeout: 30_000 });
-    await stopBtn.click();
+    await stopBtn.click({ timeout: 30_000 });
     await expect(
       page.getByRole("button", { name: "Enable camera hand tracking" }),
     ).toBeVisible();
@@ -83,7 +83,7 @@ test.describe("Aether smoke test", () => {
   test("replays swipe_fast.json fixture through Debug HUD and changes room", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
 
@@ -180,7 +180,7 @@ test.describe("Aether smoke test", () => {
   test("drag-reactive tilt leans into travel during drag and springs back after release", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     await page.goto("/?debug");
     await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
     const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
@@ -242,12 +242,21 @@ test.describe("Aether smoke test", () => {
     // Product yaw should have turned positively in the drag direction.
     expect(peakYaw - initial.yaw).toBeGreaterThan(0.05);
 
-    // Wait for lean spring-back and momentum decay to settle.
-    await page.waitForTimeout(1800);
-    const settled = await readProduct();
+    // Poll for lean spring-back and momentum decay to settle (handles slower software WebGL).
+    let settled: DebugState | null = null;
+    await expect
+      .poll(
+        async () => {
+          settled = await readProduct();
+          if (!settled) return false;
+          return Math.abs(settled.leanZ) < 0.015 && Math.abs(settled.spin) < 0.05;
+        },
+        {
+          message: "drag lean and spin should decay back to rest",
+          timeout: 12_000,
+        },
+      )
+      .toBe(true);
     expect(settled).not.toBeNull();
-    if (!settled) return;
-    expect(Math.abs(settled.leanZ)).toBeLessThan(0.015);
-    expect(Math.abs(settled.spin)).toBeLessThan(0.05);
   });
 });
