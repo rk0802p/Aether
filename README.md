@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|---|
 | **Aim / Hover** | Point (index extended) | Move mouse | Aim 3D cursor + highlight |
 | **Select** | Point + 700 ms dwell | Left-click / Tap | Pick material or lighting preset |
-| **Grab / Move** | Pinch (thumb + index) | Left-drag / Touch-drag | Drag product or light handle |
+| **Grab / Move** | Pinch (thumb + index) | Left-drag / Touch-drag | Drag product or light handle (with drag tilt & momentum spin; configurable in Settings) |
 | **Scale / Twist** | Two-hand pinch | Mouse wheel | Scale (`0.5x–2.5x`) and rotate |
 | **Orbit** | Fist | Right-drag | Orbit product with inertia |
 | **Switch Room** | Open-palm swipe | `←` / `→` or header tabs | Dolly between Showroom, Materials, Studio |
@@ -41,11 +41,11 @@ npm run build        # Production build
 ## Measured Metrics
 
 <!-- METRICS:START -->
-- **First-paint JS (static closure, gzip):** `103.16 kB` (`index-Cm45OQit.js, vendor-C9wNY-22.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
-- **Total JS (all chunks, gzip):** `442.37 kB`
+- **First-paint JS (static closure, gzip):** `103.70 kB` (`index-BV1fHZOR.js, vendor-ZCaAuEF3.js`; lazy `Scene`, `three`, `r3f`, `drei`, `#bench`, and `@mediapipe/tasks-vision` excluded)
+- **Total JS (all chunks, gzip):** `447.67 kB`
 - **Hero 3D asset (`public/assets/product.glb`):** `473.8 kB` (Draco + WebP compressed GLB)
 - **HandLandmarker model (`public/models/hand_landmarker.task`):** `7635.8 kB`
-- **Automated tests:** **109** Vitest unit/fixture tests + Playwright E2E smoke test
+- **Automated tests:** **122** Vitest unit/fixture tests + Playwright E2E smoke test
 <!-- METRICS:END -->
 - **Benchmark:** Open `/#bench` for the live fixture confusion matrix, per-gesture precision/recall, false-trigger counts, and engine ms/frame
 - **Developer HUD:** Append `?debug` to the URL and press `D` to inspect FPS, rFPS, inference latency, raw vs corrected handedness, segment-labeled v2 recording, and threshold sliders

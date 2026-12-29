@@ -38,6 +38,10 @@ export type UiState = {
   customModelUrl: string | null;
   customModelName: string | null;
   wireframeMode: boolean;
+  dragMotionEnabled: boolean;
+  dragMotionStrength: number;
+  showHotspots: boolean;
+  activeHotspotId: string | null;
   setRoomIndex: (index: number) => void;
   stepRoom: (direction: -1 | 1) => void;
   setMaterialIndex: (index: number) => void;
@@ -58,6 +62,10 @@ export type UiState = {
   setQuality: (level: QualityLevel, hint: string | null) => void;
   setCustomModel: (url: string | null, name: string | null) => void;
   toggleWireframeMode: () => void;
+  setDragMotionEnabled: (enabled: boolean) => void;
+  setDragMotionStrength: (percent: number) => void;
+  setShowHotspots: (show: boolean) => void;
+  setActiveHotspotId: (id: string | null) => void;
 };
 
 const SETTINGS_STORAGE_KEY = "aether:settings:v1";
@@ -72,6 +80,8 @@ type PersistedSettings = {
   dominantHand: DominantHand;
   selectedCameraId: string | null;
   reducedMotionOverride: ReducedMotionOverride;
+  dragMotionEnabled: boolean;
+  dragMotionStrength: number;
 };
 
 const DEFAULT_PERSISTED: PersistedSettings = {
@@ -84,6 +94,8 @@ const DEFAULT_PERSISTED: PersistedSettings = {
   dominantHand: "auto",
   selectedCameraId: null,
   reducedMotionOverride: "auto",
+  dragMotionEnabled: true,
+  dragMotionStrength: 100,
 };
 
 function isReducedMotionOverride(v: unknown): v is ReducedMotionOverride {
@@ -140,6 +152,17 @@ function loadPersistedSettings(): PersistedSettings {
       reducedMotionOverride: isReducedMotionOverride(obj.reducedMotionOverride)
         ? obj.reducedMotionOverride
         : DEFAULT_PERSISTED.reducedMotionOverride,
+      dragMotionEnabled:
+        typeof obj.dragMotionEnabled === "boolean"
+          ? obj.dragMotionEnabled
+          : DEFAULT_PERSISTED.dragMotionEnabled,
+      dragMotionStrength:
+        typeof obj.dragMotionStrength === "number" &&
+        Number.isFinite(obj.dragMotionStrength) &&
+        obj.dragMotionStrength >= 0 &&
+        obj.dragMotionStrength <= 150
+          ? obj.dragMotionStrength
+          : DEFAULT_PERSISTED.dragMotionStrength,
     };
   } catch {
     return DEFAULT_PERSISTED;
@@ -159,6 +182,8 @@ function savePersistedSettings(state: PersistedSettings): void {
       dominantHand: state.dominantHand,
       selectedCameraId: state.selectedCameraId,
       reducedMotionOverride: state.reducedMotionOverride,
+      dragMotionEnabled: state.dragMotionEnabled,
+      dragMotionStrength: state.dragMotionStrength,
     };
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -197,11 +222,18 @@ export const useUiStore = create<UiState>((set, get) => ({
   customModelUrl: null,
   customModelName: null,
   wireframeMode: false,
+  dragMotionEnabled: initialSettings.dragMotionEnabled,
+  dragMotionStrength: initialSettings.dragMotionStrength,
+  showHotspots: false,
+  activeHotspotId: null,
   setRoomIndex: (index) => {
-    set({ roomIndex: clampRoom(index) });
+    set({ roomIndex: clampRoom(index), activeHotspotId: null });
   },
   stepRoom: (direction) => {
-    set((state) => ({ roomIndex: clampRoom(state.roomIndex + direction) }));
+    set((state) => ({
+      roomIndex: clampRoom(state.roomIndex + direction),
+      activeHotspotId: null,
+    }));
   },
   setMaterialIndex: (materialIndex) => {
     set({ materialIndex });
@@ -265,5 +297,25 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   toggleWireframeMode: () => {
     set((state) => ({ wireframeMode: !state.wireframeMode }));
+  },
+  setDragMotionEnabled: (dragMotionEnabled) => {
+    set({ dragMotionEnabled });
+    savePersistedSettings(get());
+  },
+  setDragMotionStrength: (dragMotionStrength) => {
+    const clamped = Number.isFinite(dragMotionStrength)
+      ? Math.min(150, Math.max(0, Math.round(dragMotionStrength)))
+      : DEFAULT_PERSISTED.dragMotionStrength;
+    set({ dragMotionStrength: clamped });
+    savePersistedSettings(get());
+  },
+  setShowHotspots: (showHotspots) => {
+    set((state) => ({
+      showHotspots,
+      activeHotspotId: showHotspots ? state.activeHotspotId : null,
+    }));
+  },
+  setActiveHotspotId: (activeHotspotId) => {
+    set({ activeHotspotId });
   },
 }));

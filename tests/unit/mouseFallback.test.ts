@@ -70,6 +70,40 @@ describe("UI & keyboard target guards", () => {
     expect(shouldIgnoreKeyboardTarget(button as unknown as EventTarget)).toBe(false);
   });
 
+  it("allows pointer events inside the scene stage region while still blocking UI regions", () => {
+    class MockElement {
+      private readonly matchFn: (part: string) => boolean;
+      constructor(matchFn: (part: string) => boolean) {
+        this.matchFn = matchFn;
+      }
+      closest(selector: string): this | null {
+        const parts = selector.split(",").map((s) => s.trim());
+        return parts.some((p) => this.matchFn(p)) ? this : null;
+      }
+    }
+
+    globalThis.Element = MockElement as unknown as typeof Element;
+
+    // A <canvas> wrapped by <div role="region" data-scene-stage="true"> (Scene.tsx)
+    const sceneCanvas = new MockElement(
+      (part) => part === '[role="region"]',
+    );
+    // A real UI overlay region (e.g. HintBar / CameraChip)
+    const uiRegion = new MockElement(
+      (part) =>
+        part === '[role="region"]' || part === '[role="region"]:not([data-scene-stage])',
+    );
+
+    expect(
+      isUiEventTarget(sceneCanvas as unknown as EventTarget),
+      "canvas inside scene stage region must NOT be blocked as UI",
+    ).toBe(false);
+    expect(
+      isUiEventTarget(uiRegion as unknown as EventTarget),
+      "UI panel with role=region must remain blocked",
+    ).toBe(true);
+  });
+
   it("computes two-finger pinch scale and rotation relative to start state", () => {
     // Initial distance 100px, angle 0, starting at scale 1.2 and rotate 0.3 rad
     // New distance 150px (1.5x -> 1.8), rotated +90deg (+PI/2)
@@ -260,6 +294,56 @@ describe("attachMouseFallback (Pointer Events parity)", () => {
       target: null,
     });
     expect(events.some((e) => e.type === "scale")).toBe(false);
+    detach();
+  });
+
+  it("refreshes cached DOMRect on window resize so NDC stays accurate", () => {
+    let rect: RectLike = { left: 0, top: 0, width: 800, height: 600 };
+    const win = createMockEventTarget();
+    globalThis.window = win as unknown as Window & typeof globalThis;
+    const target = createMockEventTarget();
+    const element = {
+      ...target,
+      getBoundingClientRect: vi.fn(() => rect),
+      setPointerCapture: vi.fn(),
+      releasePointerCapture: vi.fn(),
+    };
+    const bus = createInputBus();
+    const events: InputEvent[] = [];
+    bus.subscribe((e) => events.push(e));
+    const detach = attachMouseFallback(element as unknown as HTMLElement, bus);
+
+    // Before resize: x=400 on 800px width -> NDC x = 0
+    element.dispatch("pointermove", {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 0,
+      clientX: 400,
+      clientY: 300,
+      target: null,
+    });
+    expect(events[0]).toEqual({ type: "hover", ndc: [0, 0] });
+
+    // Resize viewport to 400x400 and notify window
+    rect = { left: 0, top: 0, width: 400, height: 400 };
+    win.dispatch("resize", {});
+    events.length = 0;
+
+    // After resize: x=200, y=200 on 400x400 -> NDC [0, 0]
+    element.dispatch("pointermove", {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 0,
+      clientX: 200,
+      clientY: 200,
+      target: null,
+    });
+    expect(events[0]).toEqual({ type: "hover", ndc: [0, 0] });
+
+    // Pointer move should use cached rect (only initial + resize calls = 2)
+    expect(element.getBoundingClientRect).toHaveBeenCalledTimes(2);
     detach();
   });
 });

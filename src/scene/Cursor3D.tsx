@@ -7,6 +7,7 @@ import { handStore } from "../store/handStore";
 import { useUiStore } from "../store/uiStore";
 
 const CURSOR_DEPTH = 3.2;
+const MAX_DELTA_S = 1 / 20;
 const lookaheadScratch: [number, number] = [0, 0];
 const ndcScratch = new THREE.Vector3();
 const dirScratch = new THREE.Vector3();
@@ -24,11 +25,23 @@ export function Cursor3D() {
   const groupRef = useRef<THREE.Group | null>(null);
   const ringMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const dwellRef = useRef<THREE.Mesh | null>(null);
+  const prevPoseRef = useRef({
+    nx: Number.NaN,
+    ny: Number.NaN,
+    cx: Number.NaN,
+    cy: Number.NaN,
+    cz: Number.NaN,
+    qx: Number.NaN,
+    qy: Number.NaN,
+    qz: Number.NaN,
+    qw: Number.NaN,
+  });
   const { camera, invalidate } = useThree();
 
   useFrame((_, delta) => {
     const group = groupRef.current;
     if (!group) return;
+    const dt = Math.min(delta, MAX_DELTA_S);
 
     const lookaheadMs = useUiStore.getState().lookaheadMs;
     computeLookahead(
@@ -41,22 +54,53 @@ export function Cursor3D() {
       lookaheadScratch,
     );
 
-    ndcScratch.set(lookaheadScratch[0], lookaheadScratch[1], 0.5);
-    ndcScratch.unproject(camera);
-    dirScratch.copy(ndcScratch).sub(camera.position).normalize();
-    targetWorld.copy(camera.position).addScaledVector(dirScratch, CURSOR_DEPTH);
+    const prev = prevPoseRef.current;
+    const nx = lookaheadScratch[0];
+    const ny = lookaheadScratch[1];
+    const cx = camera.position.x;
+    const cy = camera.position.y;
+    const cz = camera.position.z;
+    const qx = camera.quaternion.x;
+    const qy = camera.quaternion.y;
+    const qz = camera.quaternion.z;
+    const qw = camera.quaternion.w;
 
-    group.position.copy(targetWorld);
-    group.quaternion.copy(camera.quaternion);
+    if (
+      nx !== prev.nx ||
+      ny !== prev.ny ||
+      cx !== prev.cx ||
+      cy !== prev.cy ||
+      cz !== prev.cz ||
+      qx !== prev.qx ||
+      qy !== prev.qy ||
+      qz !== prev.qz ||
+      qw !== prev.qw
+    ) {
+      prev.nx = nx;
+      prev.ny = ny;
+      prev.cx = cx;
+      prev.cy = cy;
+      prev.cz = cz;
+      prev.qx = qx;
+      prev.qy = qy;
+      prev.qz = qz;
+      prev.qw = qw;
+      ndcScratch.set(nx, ny, 0.5);
+      ndcScratch.unproject(camera);
+      dirScratch.copy(ndcScratch).sub(camera.position).normalize();
+      targetWorld.copy(camera.position).addScaledVector(dirScratch, CURSOR_DEPTH);
+      group.position.copy(targetWorld);
+      group.quaternion.copy(camera.quaternion);
+    }
 
     const targetScale = handStore.isGrabbing
       ? 0.65
       : handStore.isHovering
         ? 1.25
         : 1.0;
-    easing.damp(group.scale, "x", targetScale, 0.08, delta);
-    easing.damp(group.scale, "y", targetScale, 0.08, delta);
-    easing.damp(group.scale, "z", targetScale, 0.08, delta);
+    easing.damp(group.scale, "x", targetScale, 0.08, dt);
+    easing.damp(group.scale, "y", targetScale, 0.08, dt);
+    easing.damp(group.scale, "z", targetScale, 0.08, dt);
 
     let needsMoreFrames = Math.abs(group.scale.x - targetScale) > 1e-3;
     if (ringMatRef.current) {
@@ -65,7 +109,7 @@ export function Cursor3D() {
         : handStore.isHovering
           ? colorHover
           : colorSky;
-      ringMatRef.current.color.lerp(targetColor, Math.min(1, delta * 12));
+      ringMatRef.current.color.lerp(targetColor, Math.min(1, dt * 12));
       if (
         Math.abs(ringMatRef.current.color.r - targetColor.r) > 1e-3 ||
         Math.abs(ringMatRef.current.color.g - targetColor.g) > 1e-3 ||

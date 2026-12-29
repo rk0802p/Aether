@@ -14,7 +14,7 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 2.5;
 
 const UI_TARGET_SELECTOR =
-  'button, a, input, select, textarea, label, nav, aside, [role="button"], [role="switch"], [role="radio"], [role="slider"], [role="dialog"], [role="toolbar"], [role="region"], [data-ui-panel]';
+  'button, a, input, select, textarea, label, nav, aside, [role="button"], [role="switch"], [role="radio"], [role="slider"], [role="dialog"], [role="toolbar"], [role="region"]:not([data-scene-stage]), [data-ui-panel]';
 
 const KEY_IGNORE_SELECTOR =
   'input, select, textarea, [contenteditable="true"], [role="slider"], [role="dialog"]';
@@ -102,8 +102,18 @@ export function attachMouseFallback(
   let pinchStartScale = 1;
   let pinchStartRotateRad = 0;
 
+  let cachedRect: RectLike = element.getBoundingClientRect();
+  const refreshRect = (): void => {
+    cachedRect = element.getBoundingClientRect();
+  };
+  const resizeObserver =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(refreshRect)
+      : null;
+  resizeObserver?.observe(element);
+
   const getNdc = (clientX: number, clientY: number): [number, number] =>
-    clientToNdc(clientX, clientY, element.getBoundingClientRect());
+    clientToNdc(clientX, clientY, cachedRect);
 
   const capturePointer = (pointerId: number): void => {
     try {
@@ -229,9 +239,8 @@ export function attachMouseFallback(
     if (dragMode === "grab") {
       bus.emit({ type: "grab-move", ndc });
     } else {
-      const rect = element.getBoundingClientRect();
-      const dx = rect.width > 0 ? dxPx / rect.width : 0;
-      const dy = rect.height > 0 ? dyPx / rect.height : 0;
+      const dx = cachedRect.width > 0 ? dxPx / cachedRect.width : 0;
+      const dy = cachedRect.height > 0 ? dyPx / cachedRect.height : 0;
       bus.emit({ type: "rotate", dx, dy });
     }
   };
@@ -328,17 +337,24 @@ export function attachMouseFallback(
   element.addEventListener("pointercancel", onPointerCancel);
   window.addEventListener("pointerup", onPointerUp);
   window.addEventListener("pointercancel", onPointerCancel);
+  window.addEventListener("resize", refreshRect);
+  window.addEventListener("orientationchange", refreshRect);
+  window.addEventListener("scroll", refreshRect, { capture: true, passive: true });
   element.addEventListener("contextmenu", onContextMenu);
   element.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
 
   return () => {
+    resizeObserver?.disconnect();
     element.removeEventListener("pointerdown", onPointerDown);
     element.removeEventListener("pointermove", onPointerMove);
     element.removeEventListener("pointerup", onPointerUp);
     element.removeEventListener("pointercancel", onPointerCancel);
     window.removeEventListener("pointerup", onPointerUp);
     window.removeEventListener("pointercancel", onPointerCancel);
+    window.removeEventListener("resize", refreshRect);
+    window.removeEventListener("orientationchange", refreshRect);
+    window.removeEventListener("scroll", refreshRect, true);
     element.removeEventListener("contextmenu", onContextMenu);
     element.removeEventListener("wheel", onWheel);
     window.removeEventListener("keydown", onKeyDown);

@@ -1,6 +1,11 @@
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createInputBus } from "../../src/input/inputBus";
-import { subscribeInteractableEvents } from "../../src/scene/interactableCore";
+import {
+  createSubtreeBoxCache,
+  getCachedSubtreeBox,
+  subscribeInteractableEvents,
+} from "../../src/scene/interactableCore";
 
 describe("subscribeInteractableEvents", () => {
   it("uses explicit event.ndc even when subscribed BEFORE the App listener updates cursor state", () => {
@@ -68,5 +73,38 @@ describe("subscribeInteractableEvents", () => {
     expect(onGrabEnd).toHaveBeenCalledTimes(1);
 
     unsub();
+  });
+});
+
+describe("getCachedSubtreeBox", () => {
+  it("recomputes world bounds when an inner lean pivot tilts so tilted-edge raycasts match uncached", () => {
+    const interactableGroup = new THREE.Group();
+    const meshGroup = new THREE.Group();
+    const leanPivot = new THREE.Group();
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 0.2));
+    leanPivot.add(bar);
+    meshGroup.add(leanPivot);
+    interactableGroup.add(meshGroup);
+
+    const cache = createSubtreeBoxCache();
+    // Warm cache while flat.
+    const flatBox = getCachedSubtreeBox(interactableGroup, cache);
+    expect(flatBox.max.y).toBeCloseTo(0.1, 4);
+
+    // Tilt only the inner lean pivot (outer interactable & meshGroup matrixWorld stay identical).
+    leanPivot.rotation.z = 0.45;
+    const cachedTiltedBox = getCachedSubtreeBox(interactableGroup, cache);
+    const uncachedBox = new THREE.Box3().setFromObject(interactableGroup);
+
+    expect(cachedTiltedBox.max.y).toBeCloseTo(uncachedBox.max.y, 5);
+    expect(cachedTiltedBox.min.y).toBeCloseTo(uncachedBox.min.y, 5);
+
+    // Ray aimed at the raised right edge of the tilted bar (above flat y=0.1).
+    const ray = new THREE.Ray(
+      new THREE.Vector3(0.85, 0.38, 2),
+      new THREE.Vector3(0, 0, -1),
+    );
+    expect(ray.intersectsBox(cachedTiltedBox)).toBe(ray.intersectsBox(uncachedBox));
+    expect(ray.intersectsBox(cachedTiltedBox)).toBe(true);
   });
 });

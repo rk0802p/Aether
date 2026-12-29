@@ -142,6 +142,9 @@ export function useTrackingSession(
 
   const processTrackedFrame = useCallback((frame: HandFrame, isLive: boolean) => {
     handsRef.current = frame.hands;
+    if (!isLive) {
+      handStore.lastFrameMs = frame.timestampMs;
+    }
     const state = engineRef.current.processFrame(frame, (event) => {
       inputBus.emit(event);
     });

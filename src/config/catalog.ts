@@ -2,9 +2,12 @@ export type ProductHotspot = {
   id: string;
   label: string;
   description: string;
-  /** Screen-space anchor percentage relative to the viewport (0..100). */
-  screenX: number;
-  screenY: number;
+  /** Local 3D anchor inside the normalized hero product's lean pivot. */
+  localPos: readonly [number, number, number];
+  /** Optional room index to jump to from the detail card action button. */
+  targetRoom?: number;
+  /** Optional label for the contextual action button in the detail card. */
+  actionLabel?: string;
 };
 
 export type CatalogProduct = {
@@ -22,7 +25,7 @@ export const DEFAULT_PRODUCT_ID = "variants-shoe";
 
 /**
  * Product catalog describing bundled GLB models, real KHR_materials_variants names
- * verified from `public/assets/product.glb`, screen-space annotation hotspots,
+ * verified from `public/assets/product.glb`, 3D-attached annotation hotspots,
  * and backdrop palette accents.
  */
 export const PRODUCT_CATALOG: readonly CatalogProduct[] = [
@@ -40,24 +43,27 @@ export const PRODUCT_CATALOG: readonly CatalogProduct[] = [
         label: "Engineered Upper",
         description:
           "Knit-textured PBR upper mesh driven by KHR_materials_variants (Midnight, Beach, Street).",
-        screenX: 42,
-        screenY: 42,
+        localPos: [-0.28, 0.08, 0.34],
+        targetRoom: 1,
+        actionLabel: "Explore Materials →",
       },
       {
         id: "collar",
         label: "Padded Collar",
         description:
           "Normal-mapped collar geometry optimized with Draco compression and WebP textures.",
-        screenX: 58,
-        screenY: 36,
+        localPos: [0.42, 0.34, 0.16],
+        targetRoom: 1,
+        actionLabel: "Switch Variant →",
       },
       {
         id: "midsole",
         label: "Sculpted Midsole",
         description:
           "Matte-balanced midsole responding live to studio key-light color and direction.",
-        screenX: 52,
-        screenY: 60,
+        localPos: [0.05, -0.34, 0.32],
+        targetRoom: 2,
+        actionLabel: "Adjust Lighting →",
       },
     ],
   },

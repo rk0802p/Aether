@@ -80,6 +80,8 @@ export function SettingsDrawer({
   const reducedMotionOverride = useUiStore(
     (state) => state.reducedMotionOverride,
   );
+  const dragMotionEnabled = useUiStore((state) => state.dragMotionEnabled);
+  const dragMotionStrength = useUiStore((state) => state.dragMotionStrength);
   const qualityTier = useUiStore((state) => state.qualityTier);
 
   const setClutchEnabled = useUiStore((state) => state.setClutchEnabled);
@@ -91,6 +93,10 @@ export function SettingsDrawer({
   const setSoundEnabled = useUiStore((state) => state.setSoundEnabled);
   const setReducedMotionOverride = useUiStore(
     (state) => state.setReducedMotionOverride,
+  );
+  const setDragMotionEnabled = useUiStore((state) => state.setDragMotionEnabled);
+  const setDragMotionStrength = useUiStore(
+    (state) => state.setDragMotionStrength,
   );
 
   useEffect(() => {
@@ -268,6 +274,31 @@ export function SettingsDrawer({
               checked={showHandGhost}
               onChange={setShowHandGhost}
             />
+            <SwitchRow
+              label="Drag tilt & spin"
+              checked={dragMotionEnabled}
+              onChange={setDragMotionEnabled}
+            />
+            <label className="block space-y-1.5 py-1">
+              <div className="flex justify-between text-xs">
+                <span>Drag tilt & spin strength</span>
+                <span className="font-mono text-[11px] text-[var(--color-paper-dim)] tabular-nums">
+                  {dragMotionStrength}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={150}
+                step={5}
+                value={dragMotionStrength}
+                disabled={!dragMotionEnabled}
+                onChange={(e) => {
+                  setDragMotionStrength(Number(e.target.value));
+                }}
+                className="w-full accent-[var(--color-accent)] disabled:opacity-40"
+              />
+            </label>
             <div className="space-y-1.5 pt-1">
               <span className="text-xs">Reduced motion</span>
               <div

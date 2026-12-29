@@ -132,4 +132,122 @@ test.describe("Aether smoke test", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(844);
     }
   });
+
+  test("canvas receives mouse pointer events across both sides of the viewport", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+    const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
+    if (await onboarding.isVisible()) {
+      await onboarding.getByRole("button", { name: "Skip" }).click();
+    }
+
+    const canvas = page.locator("canvas").first();
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1200);
+
+    // Confirm the scene stage wrapper does not trigger the UI target pointer guard.
+    const blockedByUiGuard = await page.evaluate(() => {
+      const el = document.querySelector("canvas");
+      if (!el) return true;
+      return (
+        el.closest(
+          'button, a, input, select, textarea, label, nav, aside, [role="button"], [role="switch"], [role="radio"], [role="slider"], [role="dialog"], [role="toolbar"], [role="region"]:not([data-scene-stage]), [data-ui-panel]',
+        ) !== null
+      );
+    });
+    expect(blockedByUiGuard).toBe(false);
+
+    // Move mouse from left edge to right edge and confirm rendered canvas changes (cursor/parallax).
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.5);
+    await page.waitForTimeout(500);
+    const leftBytes = new Uint8Array(await canvas.screenshot({ animations: "disabled" }));
+
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.5);
+    await page.waitForTimeout(500);
+    const rightBytes = new Uint8Array(await canvas.screenshot({ animations: "disabled" }));
+
+    const identical =
+      leftBytes.length === rightBytes.length &&
+      leftBytes.every((b, idx) => b === rightBytes[idx]);
+    expect(identical).toBe(false);
+  });
+
+  test("drag-reactive tilt leans into travel during drag and springs back after release", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.goto("/?debug");
+    await page.getByRole("button", { name: "Use mouse or touch instead" }).click();
+    const onboarding = page.getByRole("complementary", { name: "Onboarding guide" });
+    if (await onboarding.isVisible()) {
+      await onboarding.getByRole("button", { name: "Skip" }).click();
+    }
+
+    const canvas = page.locator("canvas").first();
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+    // Wait for GLTF hero product and initial warmup frames to settle.
+    await page.waitForTimeout(2000);
+
+    type DebugState = {
+      leanZ: number;
+      leanX: number;
+      yaw: number;
+      spin: number;
+      posX: number;
+      posY: number;
+    };
+    const readProduct = async (): Promise<DebugState | null> =>
+      page.evaluate(() => {
+        const win = window as unknown as { __aetherProductDebug?: () => DebugState };
+        return win.__aetherProductDebug ? win.__aetherProductDebug() : null;
+      });
+
+    const initial = await readProduct();
+    expect(initial).not.toBeNull();
+    if (!initial) return;
+    expect(Math.abs(initial.leanZ)).toBeLessThan(0.01);
+
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+
+    const startX = box.x + box.width * 0.5;
+    const startY = box.y + box.height * 0.5;
+
+    // Grab product at center and drag right in small steps to build velocity.
+    await page.mouse.move(startX, startY);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    let minLeanZ = 0;
+    let peakYaw = initial.yaw;
+    for (let i = 1; i <= 14; i += 1) {
+      await page.mouse.move(startX + i * 18, startY);
+      await page.waitForTimeout(25);
+      const sample = await readProduct();
+      if (sample) {
+        if (sample.leanZ < minLeanZ) minLeanZ = sample.leanZ;
+        if (sample.yaw > peakYaw) peakYaw = sample.yaw;
+      }
+    }
+
+    await page.mouse.up();
+
+    // Inner pivot should have leaned right (negative rotation.z) during rightward drag.
+    expect(minLeanZ).toBeLessThan(-0.02);
+    // Product yaw should have turned positively in the drag direction.
+    expect(peakYaw - initial.yaw).toBeGreaterThan(0.05);
+
+    // Wait for lean spring-back and momentum decay to settle.
+    await page.waitForTimeout(1800);
+    const settled = await readProduct();
+    expect(settled).not.toBeNull();
+    if (!settled) return;
+    expect(Math.abs(settled.leanZ)).toBeLessThan(0.015);
+    expect(Math.abs(settled.spin)).toBeLessThan(0.05);
+  });
 });

@@ -3,7 +3,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { inputBus } from "../input/inputBus";
 import { handStore } from "../store/handStore";
-import { subscribeInteractableEvents } from "./interactableCore";
+import {
+  createSubtreeBoxCache,
+  getCachedSubtreeBox,
+  subscribeInteractableEvents,
+} from "./interactableCore";
 
 export type InteractableProps = {
   children: ReactNode;
@@ -58,41 +62,11 @@ export function Interactable({
     grabbed: false,
   });
 
-  const boundsCacheRef = useRef({
-    box: new THREE.Box3(),
-    matrix: new THREE.Matrix4(),
-    childMatrix: new THREE.Matrix4(),
-    childCount: -1,
-  });
+  const boundsCacheRef = useRef(createSubtreeBoxCache());
 
   useEffect(() => {
     const state = stateRef.current;
     const boundsCache = boundsCacheRef.current;
-
-    const getCachedBox = (group: THREE.Group): THREE.Box3 => {
-      group.updateWorldMatrix(true, false);
-      const firstChild = group.children[0];
-      const childCount = group.children.length;
-      const matrixChanged = !boundsCache.matrix.equals(group.matrixWorld);
-      const childMatrixChanged =
-        firstChild !== undefined &&
-        !boundsCache.childMatrix.equals(firstChild.matrixWorld);
-
-      if (
-        boundsCache.box.isEmpty() ||
-        boundsCache.childCount !== childCount ||
-        matrixChanged ||
-        childMatrixChanged
-      ) {
-        boundsCache.box.setFromObject(group);
-        boundsCache.matrix.copy(group.matrixWorld);
-        if (firstChild !== undefined) {
-          boundsCache.childMatrix.copy(firstChild.matrixWorld);
-        }
-        boundsCache.childCount = childCount;
-      }
-      return boundsCache.box;
-    };
 
     const testHit = (ndc: readonly [number, number]): THREE.Vector3 | null => {
       const group = groupRef.current;
@@ -100,7 +74,7 @@ export function Interactable({
       // Hit-test the explicit event NDC point (no subscriber-order dependency).
       ndcVec.set(ndc[0], ndc[1]);
       raycaster.setFromCamera(ndcVec, camera);
-      const proxyBox = getCachedBox(group);
+      const proxyBox = getCachedSubtreeBox(group, boundsCache);
       if (proxyBox.isEmpty() || !raycaster.ray.intersectsBox(proxyBox)) {
         return null;
       }

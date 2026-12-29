@@ -56,7 +56,10 @@ export function CameraRig() {
       camera instanceof THREE.PerspectiveCamera
         ? camera.fov
         : DEFAULT_CAMERA_FOV_DEG;
-    const cameraZ = computeResponsiveCameraZ(aspect, fov);
+    const baseZ = computeResponsiveCameraZ(aspect, fov);
+    const hotspotFocused =
+      ui.roomIndex === 0 && ui.showHotspots && ui.activeHotspotId !== null;
+    const cameraZ = hotspotFocused ? baseZ * 0.78 : baseZ;
 
     targetPos.set(roomX + parallaxX, CAMERA_Y + parallaxY, cameraZ);
     easing.damp3(camera.position, targetPos, reduced ? 0.04 : 0.26, dt);

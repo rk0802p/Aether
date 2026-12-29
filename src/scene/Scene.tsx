@@ -16,6 +16,26 @@ import { HandGhost } from "./HandGhost";
 import { DEFAULT_LIGHTING, LIGHTING_PRESETS } from "./presets";
 import { Rooms } from "./Rooms";
 
+function hasSceneUiChange(
+  state: ReturnType<typeof useUiStore.getState>,
+  prev: ReturnType<typeof useUiStore.getState>,
+): boolean {
+  return (
+    state.roomIndex !== prev.roomIndex ||
+    state.materialIndex !== prev.materialIndex ||
+    state.lightingIndex !== prev.lightingIndex ||
+    state.qualityTier !== prev.qualityTier ||
+    state.wireframeMode !== prev.wireframeMode ||
+    state.customModelUrl !== prev.customModelUrl ||
+    state.activeHotspotId !== prev.activeHotspotId ||
+    state.showHotspots !== prev.showHotspots ||
+    state.dragMotionEnabled !== prev.dragMotionEnabled ||
+    state.dragMotionStrength !== prev.dragMotionStrength ||
+    state.reducedMotionOverride !== prev.reducedMotionOverride ||
+    state.showHandGhost !== prev.showHandGhost
+  );
+}
+
 function DemandInvalidator({
   activeRef,
 }: {
@@ -23,27 +43,69 @@ function DemandInvalidator({
 }) {
   const { invalidate } = useThree();
   const activeUntilRef = useRef(0);
+  const invalidateCountRef = useRef(0);
+  const isDebugRef = useRef(false);
+  const lastSeenFrameMsRef = useRef(handStore.lastFrameMs);
+  const lastHoverXRef = useRef(Number.NaN);
+  const lastHoverYRef = useRef(Number.NaN);
 
   useEffect(() => {
-    const bump = (durationMs = 800): void => {
+    const isDebug = new URLSearchParams(window.location.search).has("debug");
+    isDebugRef.current = isDebug;
+    const requestInvalidate = (): void => {
+      if (isDebug) invalidateCountRef.current += 1;
+      invalidate();
+    };
+    const bump = (durationMs: number): void => {
       activeUntilRef.current = Math.max(
         activeUntilRef.current,
         performance.now() + durationMs,
       );
       activeRef.current = true;
-      invalidate();
+      requestInvalidate();
     };
 
-    const unsubBus = inputBus.subscribe(() => {
-      bump(600);
+    const win = window as unknown as {
+      __aetherPerfDebug?: () => {
+        renderedFrames: number;
+        invalidateCalls: number;
+        active: boolean;
+      };
+    };
+    if (isDebug) {
+      win.__aetherPerfDebug = () => ({
+        renderedFrames: handStore.renderedFrames,
+        invalidateCalls: invalidateCountRef.current,
+        active: activeRef.current,
+      });
+    }
+
+    const unsubBus = inputBus.subscribe((event) => {
+      if (event.type === "hover") {
+        const dx = event.ndc[0] - lastHoverXRef.current;
+        const dy = event.ndc[1] - lastHoverYRef.current;
+        if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) return;
+        lastHoverXRef.current = event.ndc[0];
+        lastHoverYRef.current = event.ndc[1];
+        bump(200);
+      } else if (event.type === "grab-move") {
+        bump(200);
+      } else if (event.type === "tracking") {
+        requestInvalidate();
+      } else {
+        bump(450);
+      }
     });
-    const unsubUi = useUiStore.subscribe(() => {
-      bump(900);
+    const unsubUi = useUiStore.subscribe((state, prev) => {
+      if (hasSceneUiChange(state, prev)) {
+        bump(500);
+      }
     });
     // Initial warmup frames so environment & lighting settle immediately.
-    bump(1200);
+    bump(1000);
 
     return () => {
+      if (isDebug) delete win.__aetherPerfDebug;
       unsubBus();
       unsubUi();
     };
@@ -51,12 +113,18 @@ function DemandInvalidator({
 
   useFrame(() => {
     handStore.renderedFrames += 1;
+    const hasNewTrackingFrame =
+      handStore.lastFrameMs !== lastSeenFrameMsRef.current;
+    if (hasNewTrackingFrame) {
+      lastSeenFrameMsRef.current = handStore.lastFrameMs;
+    }
     const active =
       performance.now() < activeUntilRef.current ||
       handStore.isGrabbing ||
-      handStore.ghostActive;
+      hasNewTrackingFrame;
     activeRef.current = active;
     if (active) {
+      if (isDebugRef.current) invalidateCountRef.current += 1;
       invalidate();
     }
   });
@@ -162,6 +230,7 @@ export function Scene() {
   return (
     <div
       role="region"
+      data-scene-stage="true"
       className="fixed inset-0 z-0 h-full w-full"
       aria-label="Interactive 3D product showcase across Showroom, Materials, and Studio rooms"
     >
